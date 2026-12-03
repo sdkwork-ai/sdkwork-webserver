@@ -1499,58 +1499,6 @@
     },
     {
       "method": "GET",
-      "path": "/backend/v3/api/nginx/configs",
-      "operationId": "configs.list",
-      "tags": [
-        "nginx"
-      ],
-      "auth": {
-        "mode": "dual-token",
-        "required": true
-      },
-      "routeAuth": "dual-token",
-      "handler": {
-        "module": "crate::routes",
-        "name": null
-      },
-      "ownership": {
-        "owner": "sdkwork-webserver",
-        "apiAuthority": "sdkwork-webserver-backend-api"
-      },
-      "requestContext": "WebRequestContext",
-      "apiSurface": "backend-api",
-      "permission": "web.nginx.write",
-      "idempotent": false,
-      "rateLimitTier": null
-    },
-    {
-      "method": "POST",
-      "path": "/backend/v3/api/nginx/configs",
-      "operationId": "configs.create",
-      "tags": [
-        "nginx"
-      ],
-      "auth": {
-        "mode": "dual-token",
-        "required": true
-      },
-      "routeAuth": "dual-token",
-      "handler": {
-        "module": "crate::routes",
-        "name": null
-      },
-      "ownership": {
-        "owner": "sdkwork-webserver",
-        "apiAuthority": "sdkwork-webserver-backend-api"
-      },
-      "requestContext": "WebRequestContext",
-      "apiSurface": "backend-api",
-      "permission": "web.nginx.write",
-      "idempotent": true,
-      "rateLimitTier": null
-    },
-    {
-      "method": "GET",
       "path": "/backend/v3/api/nginx/etc/{configId}",
       "operationId": "configs.retrieve",
       "tags": [
@@ -1730,110 +1678,6 @@
       "permission": "web.nginx.write",
       "idempotent": false,
       "rateLimitTier": null
-    },
-    {
-      "method": "POST",
-      "path": "/backend/v3/api/nginx/reload",
-      "operationId": "reload",
-      "tags": [
-        "nginx"
-      ],
-      "auth": {
-        "mode": "dual-token",
-        "required": true
-      },
-      "routeAuth": "dual-token",
-      "handler": {
-        "module": "crate::routes",
-        "name": null
-      },
-      "ownership": {
-        "owner": "sdkwork-webserver",
-        "apiAuthority": "sdkwork-webserver-backend-api"
-      },
-      "requestContext": "WebRequestContext",
-      "apiSurface": "backend-api",
-      "permission": "web.nginx.write",
-      "idempotent": true,
-      "rateLimitTier": null
-    },
-    {
-      "method": "GET",
-      "path": "/backend/v3/api/nginx/status",
-      "operationId": "status.retrieve",
-      "tags": [
-        "nginx"
-      ],
-      "auth": {
-        "mode": "dual-token",
-        "required": true
-      },
-      "routeAuth": "dual-token",
-      "handler": {
-        "module": "crate::routes",
-        "name": null
-      },
-      "ownership": {
-        "owner": "sdkwork-webserver",
-        "apiAuthority": "sdkwork-webserver-backend-api"
-      },
-      "requestContext": "WebRequestContext",
-      "apiSurface": "backend-api",
-      "permission": "web.nginx.write",
-      "idempotent": false,
-      "rateLimitTier": null
-    },
-    {
-      "method": "GET",
-      "path": "/backend/v3/api/servers",
-      "operationId": "servers.list",
-      "tags": [
-        "server"
-      ],
-      "auth": {
-        "mode": "dual-token",
-        "required": true
-      },
-      "routeAuth": "dual-token",
-      "handler": {
-        "module": "crate::routes",
-        "name": null
-      },
-      "ownership": {
-        "owner": "sdkwork-webserver",
-        "apiAuthority": "sdkwork-webserver-backend-api"
-      },
-      "requestContext": "WebRequestContext",
-      "apiSurface": "backend-api",
-      "permission": "web.servers.read",
-      "idempotent": false,
-      "rateLimitTier": null
-    },
-    {
-      "method": "POST",
-      "path": "/backend/v3/api/servers",
-      "operationId": "servers.create",
-      "tags": [
-        "server"
-      ],
-      "auth": {
-        "mode": "dual-token",
-        "required": true
-      },
-      "routeAuth": "dual-token",
-      "handler": {
-        "module": "crate::routes",
-        "name": null
-      },
-      "ownership": {
-        "owner": "sdkwork-webserver",
-        "apiAuthority": "sdkwork-webserver-backend-api"
-      },
-      "requestContext": "WebRequestContext",
-      "apiSurface": "backend-api",
-      "permission": "web.servers.write",
-      "idempotent": true,
-      "rateLimitTier": "auth-critical"
     },
     {
       "method": "GET",
@@ -2094,32 +1938,6 @@
       "permission": "web.retrieve.write",
       "idempotent": false,
       "rateLimitTier": "auth-critical"
-    },
-    {
-      "method": "GET",
-      "path": "/backend/v3/api/audit_logs",
-      "operationId": "auditLogs.list",
-      "tags": [
-        "audit"
-      ],
-      "auth": {
-        "mode": "dual-token",
-        "required": true
-      },
-      "routeAuth": "dual-token",
-      "handler": {
-        "module": "crate::routes",
-        "name": null
-      },
-      "ownership": {
-        "owner": "sdkwork-webserver",
-        "apiAuthority": "sdkwork-webserver-backend-api"
-      },
-      "requestContext": "WebRequestContext",
-      "apiSurface": "backend-api",
-      "permission": "web.auditLogs.read",
-      "idempotent": false,
-      "rateLimitTier": null
     },
     {
       "method": "GET",

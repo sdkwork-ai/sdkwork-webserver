@@ -175,10 +175,12 @@ pub fn build_router_with_shared_backend_api(api: Arc<dyn WebBackendApi>) -> Rout
             get(list_certificate_distribution),
         )
         .route(paths::DNS_ACCOUNTS, get(list_dns_accounts))
-        .route(
-            paths::NGINX_CONFIGS,
-            get(list_nginx_configs).post(create_nginx_config),
-        )
+        // `/backend/v3/api/nginx/configs`, `/nginx/reload`, `/nginx/status`,
+        // `/servers` and `/audit_logs` are owned by `sdkwork-deploy-backend-api`.
+        // The gateway component contract declares those prefixes under the deploy
+        // service (API_ASSEMBLY_SPEC §4.2.1), so declaring them again here makes
+        // every host that mounts both assemblies a route collision. The edge keeps
+        // only its own `/nginx/etc/*` surface below.
         .route(
             paths::NGINX_CONFIG,
             get(retrieve_nginx_config).put(update_nginx_config),
@@ -197,10 +199,6 @@ pub fn build_router_with_shared_backend_api(api: Arc<dyn WebBackendApi>) -> Rout
             paths::NGINX_CONFIG_REVISION_ROLLBACK,
             post(rollback_nginx_config_revision),
         )
-        .route(paths::NGINX_RELOAD, post(reload_nginx))
-        .route(paths::NGINX_STATUS, get(retrieve_nginx_status))
-        .route(paths::SERVERS, get(list_servers).post(create_server))
-        .route(paths::AUDIT_LOGS, get(list_audit_logs))
         .route(
             paths::CLUSTERS,
             get(cluster_routes::list_clusters).post(cluster_routes::create_cluster),

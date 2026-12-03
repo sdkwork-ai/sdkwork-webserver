@@ -57,7 +57,6 @@ pub const CERTIFICATE_REVOKE: &str = "/backend/v3/api/certificates/{certificateI
 pub const CERTIFICATE_DISTRIBUTION: &str = "/backend/v3/api/certificate_distribution";
 pub const DNS_ACCOUNTS: &str = "/backend/v3/api/dns_accounts";
 
-pub const NGINX_CONFIGS: &str = "/backend/v3/api/nginx/configs";
 pub const NGINX_CONFIG: &str = "/backend/v3/api/nginx/etc/{configId}";
 pub const NGINX_CONFIG_VALIDATE: &str = "/backend/v3/api/nginx/etc/{configId}/validate";
 pub const NGINX_CONFIG_DEPLOY: &str = "/backend/v3/api/nginx/etc/{configId}/deploy";
@@ -66,9 +65,6 @@ pub const NGINX_CONFIG_REVISION: &str =
     "/backend/v3/api/nginx/etc/{configId}/revisions/{versionNo}";
 pub const NGINX_CONFIG_REVISION_ROLLBACK: &str =
     "/backend/v3/api/nginx/etc/{configId}/revisions/{versionNo}/rollback";
-pub const NGINX_RELOAD: &str = "/backend/v3/api/nginx/reload";
-pub const NGINX_STATUS: &str = "/backend/v3/api/nginx/status";
-pub const SERVERS: &str = "/backend/v3/api/servers";
 pub const SERVER_FILES_NODES: &str = "/backend/v3/api/server_files/nodes";
 pub const SERVER_FILES_NODE_DIRECTORY: &str =
     "/backend/v3/api/server_files/nodes/{nodeId}/directory";
@@ -78,7 +74,6 @@ pub const SERVER_FILES_NODE_OPERATIONS: &str =
     "/backend/v3/api/server_files/nodes/{nodeId}/operations";
 pub const WEBSERVER_CONFIGS: &str = "/backend/v3/api/webserver_configs";
 pub const WEBSERVER_CONFIG: &str = "/backend/v3/api/webserver_configs/{configId}";
-pub const AUDIT_LOGS: &str = "/backend/v3/api/audit_logs";
 pub const CLUSTERS: &str = "/backend/v3/api/clusters";
 pub const CLUSTER: &str = "/backend/v3/api/clusters/{clusterId}";
 pub const CLUSTER_HOSTS: &str = "/backend/v3/api/clusters/hosts";

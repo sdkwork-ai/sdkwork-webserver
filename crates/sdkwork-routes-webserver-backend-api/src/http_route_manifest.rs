@@ -347,18 +347,6 @@ const HTTP_ROUTES: &[HttpRoute] = &[
     ).with_required_permission("web.certificates.read"),
     HttpRoute::dual_token(
         HttpMethod::Get,
-        "/backend/v3/api/nginx/configs",
-        "nginx",
-        "configs.list",
-    ).with_required_permission("web.nginx.write"),
-    HttpRoute::dual_token(
-        HttpMethod::Post,
-        "/backend/v3/api/nginx/configs",
-        "nginx",
-        "configs.create",
-    ).with_required_permission("web.nginx.write").with_idempotent(true),
-    HttpRoute::dual_token(
-        HttpMethod::Get,
         "/backend/v3/api/nginx/etc/{configId}",
         "nginx",
         "configs.retrieve",
@@ -399,30 +387,6 @@ const HTTP_ROUTES: &[HttpRoute] = &[
         "nginx",
         "configs.revisions.rollback",
     ).with_required_permission("web.nginx.write"),
-    HttpRoute::dual_token(
-        HttpMethod::Post,
-        "/backend/v3/api/nginx/reload",
-        "nginx",
-        "reload",
-    ).with_required_permission("web.nginx.write").with_idempotent(true),
-    HttpRoute::dual_token(
-        HttpMethod::Get,
-        "/backend/v3/api/nginx/status",
-        "nginx",
-        "status.retrieve",
-    ).with_required_permission("web.nginx.write"),
-    HttpRoute::dual_token(
-        HttpMethod::Get,
-        "/backend/v3/api/servers",
-        "server",
-        "servers.list",
-    ).with_required_permission("web.servers.read"),
-    HttpRoute::dual_token(
-        HttpMethod::Post,
-        "/backend/v3/api/servers",
-        "server",
-        "servers.create",
-    ).with_required_permission("web.servers.write").with_idempotent(true).with_rate_limit_tier(RateLimitTier::AuthCritical),
     HttpRoute::dual_token(
         HttpMethod::Get,
         "/backend/v3/api/server_files/nodes",
@@ -483,12 +447,6 @@ const HTTP_ROUTES: &[HttpRoute] = &[
         "agent",
         "retrieve",
     ).with_required_permission("web.retrieve.write").with_rate_limit_tier(RateLimitTier::AuthCritical),
-    HttpRoute::dual_token(
-        HttpMethod::Get,
-        "/backend/v3/api/audit_logs",
-        "audit",
-        "auditLogs.list",
-    ).with_required_permission("web.auditLogs.read"),
     HttpRoute::dual_token(
         HttpMethod::Get,
         "/backend/v3/api/clusters",
