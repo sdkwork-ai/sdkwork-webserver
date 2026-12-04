@@ -147,3 +147,6 @@ tmp_poll*.json
 !.env.cloud.staging
 !.env.cloud.demo
 !.env.cloud.production
+
+# Temporary dedup backups of generated contracts (never commit)
+*.bak-*
