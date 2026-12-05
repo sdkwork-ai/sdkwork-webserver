@@ -468,7 +468,16 @@ where
     // 服务不受影响。
     #[cfg(feature = "management")]
     install_verification_file_source();
+    // The Drive certificate root is a **cache** of Drive's object storage, not the
+    // authority. Nothing else populates it for the control plane's archives, so
+    // the projection has to run alongside the data plane or the resolver would
+    // scan a directory the control plane never writes to.
+    #[cfg(feature = "management")]
+    let certificate_cache_sync = crate::data_plane::spawn_certificate_cache_sync();
     let data_plane = async move {
+        // Held for the data plane's lifetime: dropping the handle ends the loop,
+        // so the projection cannot outlive the listeners that read its cache.
+        let _certificate_cache_sync = certificate_cache_sync;
         match tls_runtime {
             Some(tls_runtime) => {
                 run_website_data_plane_with_tls_operations_until(

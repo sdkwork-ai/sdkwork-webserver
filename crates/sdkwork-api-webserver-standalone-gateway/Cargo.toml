@@ -26,6 +26,9 @@ management = [
   "dep:chrono",
   "dep:sqlx",
   "dep:sdkwork-iam-bootstrap",
+  "dep:sdkwork-deploy-certificate-archive-port",
+  "dep:sdkwork-drive-object-runtime",
+  "dep:sdkwork-drive-storage-contract",
 ]
 
 [lib]
@@ -146,6 +149,12 @@ argon2 = { workspace = true, optional = true }
 chrono = { workspace = true, optional = true }
 sqlx = { workspace = true, optional = true }
 sdkwork-iam-bootstrap = { workspace = true, optional = true }
+# The certificate cache projection reads Drive's object storage. It rides the
+# management feature with `sqlx` and the Drive assemblies: the standalone
+# data-plane-only build has no database and therefore nothing to project from.
+sdkwork-deploy-certificate-archive-port = { workspace = true, optional = true }
+sdkwork-drive-object-runtime = { workspace = true, optional = true }
+sdkwork-drive-storage-contract = { workspace = true, optional = true }
 
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true

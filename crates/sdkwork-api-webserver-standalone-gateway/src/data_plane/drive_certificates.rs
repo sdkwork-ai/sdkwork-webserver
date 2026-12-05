@@ -103,6 +103,8 @@ const CERTIFICATE_FILE_NAME: &str = "fullchain.pem";
 const PRIVATE_KEY_FILE_NAME: &str = "privkey.pem";
 const CACHE_METADATA_FILE_NAME: &str = "drive-bundle.json";
 const CACHE_SCHEMA_VERSION: u32 = 1;
+/// The control plane's switch file, at the certificate folder level.
+const CERTIFICATE_STATE_FILE_NAME: &str = "state.json";
 
 /// Why the Drive certificate source could not be used.
 #[derive(Debug, thiserror::Error)]
@@ -317,6 +319,14 @@ struct CachedBundle {
     server_names: Vec<String>,
     not_before_unix_seconds: i64,
     not_after_unix_seconds: i64,
+    /// Whether the certificate's own `state.json` lets it answer its names.
+    ///
+    /// A certificate the operator turned off stays parsed and cached but never
+    /// enters the resolution index, so switching it back on costs no parse. Its
+    /// absence (an older space, or a bundle published before the state file
+    /// existed) reads as enabled: the previous behaviour is "if it is published
+    /// it answers", and only an explicit switch changes that.
+    enabled: bool,
     resolvable: Arc<ResolvableCertificate>,
 }
 
@@ -573,6 +583,91 @@ impl DriveCertificateStore {
         })
     }
 
+    /// Every folder that holds one certificate version's files.
+    ///
+    /// Two layouts are recognised, because two writers publish here:
+    ///
+    /// * `<root>/<bundle-id>/{fullchain,privkey}.pem` — a publisher that writes
+    ///   one flat directory per bundle, which is the shape this source documented
+    ///   first.
+    /// * `<root>/org-*/user-*/*/v*-*/` — the control plane's certificate library,
+    ///   which separates a tenant by organization and user and gives every
+    ///   version its own folder.
+    ///
+    /// A nested folder's bundle id is its path relative to the root, so two
+    /// certificates of the same name under different users keep distinct
+    /// identities and the parse cache never conflates them.
+    fn collect_bundle_directories(&self) -> Result<Vec<(String, PathBuf)>, DriveCertificateError> {
+        let mut directories = Vec::new();
+        for (entry_name, path) in read_child_directories(&self.config.root, &self.config.root)? {
+            let Some(bundle_id) = entry_name.to_str() else {
+                debug!(name = ?entry_name, "ignoring a non-UTF-8 Drive certificate entry");
+                continue;
+            };
+            if !valid_bundle_id(bundle_id) {
+                continue;
+            }
+            if has_bundle_files(&path) {
+                directories.push((bundle_id.to_owned(), path));
+            } else if is_library_organization_name(bundle_id) {
+                self.collect_library_versions(bundle_id, &path, &mut directories)?;
+            }
+            if directories.len() >= self.config.max_bundles {
+                warn!(
+                    maximum = self.config.max_bundles,
+                    root = %self.config.root.display(),
+                    "Drive certificate root exceeds the configured bundle bound; the rest of the scan is skipped"
+                );
+                break;
+            }
+        }
+        Ok(directories)
+    }
+
+    /// Walks `org-*/user-*/*/v*-*/` and records each version folder.
+    fn collect_library_versions(
+        &self,
+        organization: &str,
+        organization_path: &Path,
+        directories: &mut Vec<(String, PathBuf)>,
+    ) -> Result<(), DriveCertificateError> {
+        for (user_name, user_path) in
+            read_child_directories(organization_path, &self.config.root)?
+        {
+            let Some(user_name) = user_name.to_str() else {
+                continue;
+            };
+            if !user_name.starts_with("user-") {
+                continue;
+            }
+            for (certificate_name, certificate_path) in
+                read_child_directories(&user_path, &self.config.root)?
+            {
+                let Some(certificate_name) = certificate_name.to_str() else {
+                    continue;
+                };
+                for (version_name, version_path) in
+                    read_child_directories(&certificate_path, &self.config.root)?
+                {
+                    let Some(version_name) = version_name.to_str() else {
+                        continue;
+                    };
+                    if !version_name.starts_with('v') || !has_bundle_files(&version_path) {
+                        continue;
+                    }
+                    directories.push((
+                        format!("{organization}/{user_name}/{certificate_name}/{version_name}"),
+                        version_path,
+                    ));
+                    if directories.len() >= self.config.max_bundles {
+                        return Ok(());
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn scan_drive(&self, provider: &CryptoProvider) -> Result<DriveScan, DriveCertificateError> {
         let metadata = fs::symlink_metadata(&self.config.root).map_err(|error| {
             DriveCertificateError::RootUnavailable(format!(
@@ -586,38 +681,7 @@ impl DriveCertificateStore {
                 self.config.root.display()
             )));
         }
-        let mut directories = Vec::new();
-        let entries = fs::read_dir(&self.config.root).map_err(|error| {
-            DriveCertificateError::RootUnavailable(format!(
-                "{}: {error}",
-                self.config.root.display()
-            ))
-        })?;
-        for entry in entries {
-            let entry = entry.map_err(|error| {
-                DriveCertificateError::RootUnavailable(format!(
-                    "{}: {error}",
-                    self.config.root.display()
-                ))
-            })?;
-            let name = entry.file_name();
-            let Some(bundle_id) = name.to_str() else {
-                debug!(name = ?name, "ignoring a non-UTF-8 Drive certificate entry");
-                continue;
-            };
-            if !valid_bundle_id(bundle_id) {
-                continue;
-            }
-            directories.push((bundle_id.to_owned(), entry.path()));
-            if directories.len() >= self.config.max_bundles {
-                warn!(
-                    maximum = self.config.max_bundles,
-                    root = %self.config.root.display(),
-                    "Drive certificate root exceeds the configured bundle bound; the rest of the scan is skipped"
-                );
-                break;
-            }
-        }
+        let mut directories = self.collect_bundle_directories()?;
         directories.sort_by(|left, right| left.0.cmp(&right.0));
 
         let mut bundles = Vec::with_capacity(directories.len());
@@ -679,10 +743,32 @@ impl DriveCertificateStore {
         let private_key_path = directory.join(PRIVATE_KEY_FILE_NAME);
         let certificate_stat = bundle_file_stat(&certificate_path, bundle_id)?;
         let private_key_stat = bundle_file_stat(&private_key_path, bundle_id)?;
-        if let Some(cached) = lock_unpoisoned(&self.bundle_cache).get(bundle_id) {
-            if cached.matches(certificate_stat, private_key_stat) {
-                return Ok(cached.clone());
+        // The switch is re-read even when the PEM files are unchanged: it is a
+        // separate file, so the parse cache key (the two PEM stats) cannot see it
+        // change. Reusing the cached flag would make a certificate the operator
+        // just turned back on stay dark until its PEM files happened to change.
+        //
+        // The guard is released before the refreshed entry is written back: the
+        // cache mutex is not reentrant, and holding it across the insert would
+        // deadlock the refresh task against itself.
+        let refreshed = {
+            let cache = lock_unpoisoned(&self.bundle_cache);
+            cache.get(bundle_id).and_then(|cached| {
+                if !cached.matches(certificate_stat, private_key_stat) {
+                    return None;
+                }
+                let enabled = read_certificate_enabled(directory);
+                let mut refreshed = cached.clone();
+                refreshed.enabled = enabled;
+                Some((refreshed, enabled == cached.enabled))
+            })
+        };
+        if let Some((refreshed, unchanged)) = refreshed {
+            if unchanged {
+                return Ok(refreshed);
             }
+            lock_unpoisoned(&self.bundle_cache).insert(bundle_id.to_owned(), refreshed.clone());
+            return Ok(refreshed);
         }
         let certificate_pem = read_bundle_file(&certificate_path, bundle_id)?;
         let private_key_pem = read_bundle_file(&private_key_path, bundle_id)?;
@@ -699,6 +785,11 @@ impl DriveCertificateStore {
                     .to_owned(),
             });
         }
+        // The state file lives beside the version folders, at the certificate
+        // level, so a switch covers every version of one certificate at once.
+        // Inside the version folder it would have to be copied per version and
+        // would let two versions of one certificate disagree.
+        let enabled = read_certificate_enabled(directory);
         let fingerprint_sha256 = loaded.leaf_fingerprint_sha256.clone();
         let cached = CachedBundle {
             bundle_id: bundle_id.to_owned(),
@@ -709,6 +800,7 @@ impl DriveCertificateStore {
             server_names,
             not_before_unix_seconds: loaded.not_before_unix_seconds,
             not_after_unix_seconds: loaded.not_after_unix_seconds,
+            enabled,
             resolvable: Arc::new(ResolvableCertificate::new(
                 Arc::new(loaded.certified_key),
                 loaded.leaf_fingerprint_sha256,
@@ -719,6 +811,20 @@ impl DriveCertificateStore {
         lock_unpoisoned(&self.bundle_cache).insert(bundle_id.to_owned(), cached.clone());
         self.write_cache_entry(&cached, &certificate_pem, &private_key_pem);
         Ok(cached)
+    }
+
+    /// The cache directory that holds one bundle.
+    ///
+    /// A nested library bundle id contains `/`, which cannot name one cache
+    /// directory, so it is flattened to `-` and the real id is preserved in the
+    /// entry's metadata. Flattening is one-way on purpose: two ids that differ
+    /// only in separator position would collide, and the metadata comparison in
+    /// [`read_cache_metadata`] then rejects the entry instead of serving the
+    /// wrong certificate.
+    fn cache_directory_for(&self, bundle_id: &str) -> PathBuf {
+        self.config
+            .cache_root
+            .join(bundle_id.replace(['/', '\\'], "-"))
     }
 
     fn restore_from_cache(&self) -> Result<usize, DriveCertificateError> {
@@ -744,13 +850,20 @@ impl DriveCertificateStore {
                 ))
             })?;
             let name = entry.file_name();
-            let Some(bundle_id) = name.to_str() else {
+            let Some(entry_name) = name.to_str() else {
                 continue;
             };
-            if !valid_bundle_id(bundle_id) {
+            if !valid_bundle_id(entry_name) {
                 continue;
             }
-            match self.load_drive_bundle(&entry.path(), bundle_id, provider) {
+            // The cache directory name is the bundle id with its path separators
+            // flattened, so the id is read back from the metadata the entry was
+            // written with; a cache without it cannot say which bundle it holds.
+            let Some(metadata) = read_cache_metadata(&entry.path(), entry_name) else {
+                continue;
+            };
+            let bundle_id = metadata.bundle_id;
+            match self.load_drive_bundle(&entry.path(), &bundle_id, provider) {
                 Ok(bundle) => bundles.push(bundle),
                 Err(error) => {
                     debug!(error = %error, "ignoring an unusable Drive certificate cache entry")
@@ -790,7 +903,7 @@ impl DriveCertificateStore {
         certificate_pem: &[u8],
         private_key_pem: &[u8],
     ) -> Result<(), DriveCertificateError> {
-        let directory = self.config.cache_root.join(&bundle.bundle_id);
+        let directory = self.cache_directory_for(&bundle.bundle_id);
         ensure_private_directory(&directory).map_err(|error| {
             DriveCertificateError::Cache(format!("create {}: {error}", directory.display()))
         })?;
@@ -859,7 +972,15 @@ impl DriveCertificateStore {
 
 fn build_index(bundles: &[CachedBundle]) -> CertificateSourceIndex {
     let mut index = CertificateSourceIndex::default();
-    let mut ordered = bundles.iter().collect::<Vec<_>>();
+    // A certificate the operator switched off is absent from the index entirely,
+    // not merely ranked lower: it must not answer its name even when it is the
+    // only candidate, because "off" means "withdraw this certificate", not
+    // "use it as a last resort". A listener with nothing left for a name then
+    // fails the handshake, which is the visible, correct outcome.
+    let mut ordered = bundles
+        .iter()
+        .filter(|bundle| bundle.enabled)
+        .collect::<Vec<_>>();
     // Newest publication first. A renewed certificate and its predecessor can
     // both still claim the same server name during the short window between the
     // new bundle being written and the old one being pruned. The validity
@@ -906,7 +1027,16 @@ fn newest_modified(certificate: BundleFileStat, private_key: BundleFileStat) -> 
 fn bundle_digest(bundles: &[CachedBundle]) -> String {
     let mut entries = bundles
         .iter()
-        .map(|bundle| format!("{}:{}", bundle.bundle_id, bundle.fingerprint_sha256))
+        // The switch is part of the digest, not only the leaf fingerprint. A swap
+        // is skipped when the digest is unchanged, so a certificate toggled
+        // without any PEM file moving would otherwise keep answering until a
+        // rotation happened to occur.
+        .map(|bundle| {
+            format!(
+                "{}:{}:{}",
+                bundle.bundle_id, bundle.fingerprint_sha256, bundle.enabled
+            )
+        })
         .collect::<Vec<_>>();
     entries.sort();
     sha256_hash(entries.join("\n").as_bytes())
@@ -939,6 +1069,116 @@ fn valid_bundle_id(value: &str) -> bool {
         && value
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
+}
+
+/// Whether a directory holds one bundle's two files.
+///
+/// Only the existence of both files is checked here; the loader validates them
+/// properly (regular file, bounded size) and reports a per-bundle error, so a
+/// half-written version is skipped with a diagnostic rather than silently
+/// making its name unreachable.
+fn has_bundle_files(directory: &Path) -> bool {
+    directory.join(CERTIFICATE_FILE_NAME).is_file()
+        && directory.join(PRIVATE_KEY_FILE_NAME).is_file()
+}
+
+/// Whether a version folder's certificate is switched on.
+///
+/// The state file sits in the certificate folder, one level above the version
+/// folder, so this walks up. Everything ambiguous reads as **enabled**: a
+/// missing file (an older space, a bundle published before the switch existed),
+/// an unreadable one, or a document without the field. Turning a certificate
+/// off is then always something an operator did on purpose, never something a
+/// parse failure did to them.
+fn read_certificate_enabled(version_directory: &Path) -> bool {
+    let Some(certificate_directory) = version_directory.parent() else {
+        return true;
+    };
+    let state_path = certificate_directory.join(CERTIFICATE_STATE_FILE_NAME);
+    let bytes = match fs::read(&state_path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return true,
+        Err(error) => {
+            warn!(
+                path = %state_path.display(),
+                error = %error,
+                "certificate state file is unreadable; treating the certificate as enabled"
+            );
+            return true;
+        }
+    };
+    if bytes.len() as u64 > MAX_BUNDLE_FILE_BYTES {
+        warn!(
+            path = %state_path.display(),
+            "certificate state file exceeds the size bound; treating the certificate as enabled"
+        );
+        return true;
+    }
+    match serde_json::from_slice::<CertificateStateDocument>(&bytes) {
+        Ok(document) => document.enabled,
+        Err(error) => {
+            warn!(
+                path = %state_path.display(),
+                error = %error,
+                "certificate state file is not readable JSON; treating the certificate as enabled"
+            );
+            true
+        }
+    }
+}
+
+/// The subset of `state.json` the data plane needs.
+///
+/// Only the switch is read here. Which *version* is live is decided by the folder
+/// set this scan already collected and by [`build_index`]'s ranking, so the state
+/// file cannot contradict the files that are actually present.
+#[derive(Debug, serde::Deserialize)]
+struct CertificateStateDocument {
+    #[serde(default = "default_enabled")]
+    enabled: bool,
+}
+
+fn default_enabled() -> bool {
+    true
+}
+
+/// Whether a top-level directory is an organization level of the library.
+///
+/// The control plane names these `org-<segment>`; recognising the prefix (rather
+/// than descending into every directory that is not a bundle) keeps an unrelated
+/// folder from being mistaken for one and walked.
+fn is_library_organization_name(name: &str) -> bool {
+    name.starts_with("org-")
+}
+
+/// Every child directory of `parent`, with its own file name.
+///
+/// Symlinks are refused: the Drive root is a shared mount, and following a link
+/// out of it would let the authority point the data plane at a path the operator
+/// never published.
+fn read_child_directories(
+    parent: &Path,
+    root: &Path,
+) -> Result<Vec<(std::ffi::OsString, PathBuf)>, DriveCertificateError> {
+    let entries = fs::read_dir(parent).map_err(|error| {
+        DriveCertificateError::RootUnavailable(format!("{}: {error}", root.display()))
+    })?;
+    let mut directories = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|error| {
+            DriveCertificateError::RootUnavailable(format!("{}: {error}", root.display()))
+        })?;
+        let metadata = match fs::symlink_metadata(entry.path()) {
+            Ok(metadata) => metadata,
+            Err(_) => continue,
+        };
+        if !metadata.is_dir() || metadata.file_type().is_symlink() {
+            continue;
+        }
+        directories.push((entry.file_name(), entry.path()));
+    }
+    directories.sort_by(|left, right| left.0.cmp(&right.0));
+    Ok(directories)
 }
 
 fn bundle_file_stat(path: &Path, bundle_id: &str) -> Result<BundleFileStat, DriveCertificateError> {
@@ -1290,6 +1530,149 @@ mod tests {
     }
 
     #[test]
+    /// The control plane's nested library layout is discovered and served.
+    ///
+    /// This is the shape `sdkwork-deployments` writes: one space per tenant,
+    /// `org-*/user-*/<certificate>/v<version>/`. Reading only the flat layout
+    /// is what made a certificate the control plane had archived invisible to
+    /// the edge.
+    #[test]
+    fn a_nested_certificate_library_bundle_is_indexed() {
+        let directory = TempDir::new().expect("tempdir");
+        let root = directory.path().join("drive");
+        fs::create_dir_all(&root).expect("create root");
+        let fingerprint = write_bundle(
+            &root,
+            "org-9/user-1001/example.com-3f7c1a9b/v1-2027-02-22T09-00-00Z",
+            &["example.com"],
+        );
+        let store = store(directory.path());
+
+        assert_eq!(
+            store
+                .select_usable("example.com", NOW)
+                .expect("a nested bundle must answer its own name")
+                .fingerprint_sha256,
+            fingerprint
+        );
+    }
+
+    /// Two users' certificates of the same name keep distinct identities.
+    #[test]
+    fn nested_bundles_of_the_same_name_are_distinct() {
+        let directory = TempDir::new().expect("tempdir");
+        let root = directory.path().join("drive");
+        fs::create_dir_all(&root).expect("create root");
+        // The older one is under a different user, so only the newer validity
+        // window decides which name wins; both must still be loadable, which is
+        // what proves the ids did not collide in the parse cache.
+        let older = write_bundle_with_validity(
+            &root,
+            "org-9/user-1001/example.com-3f7c1a9b/v1-2026-02-22T09-00-00Z",
+            &["example.com"],
+            2020,
+            2030,
+        );
+        let newer = write_bundle_with_validity(
+            &root,
+            "org-9/user-1002/example.com-9e8d7c6b/v1-2027-02-22T09-00-00Z",
+            &["example.com"],
+            2020,
+            2040,
+        );
+        let store = store(directory.path());
+        assert_ne!(older, newer);
+        assert_eq!(
+            store
+                .select_usable("example.com", NOW)
+                .expect("the newer window wins")
+                .fingerprint_sha256,
+            newer
+        );
+    }
+
+    /// A certificate switched off stops answering, even as the only candidate.
+    #[test]
+    fn a_disabled_certificate_does_not_answer_its_name() {
+        let directory = TempDir::new().expect("tempdir");
+        let root = directory.path().join("drive");
+        fs::create_dir_all(&root).expect("create root");
+        let certificate_directory = root.join("org-9/user-1001/example.com-3f7c1a9b");
+        write_bundle(
+            &certificate_directory,
+            "v1-2027-02-22T09-00-00Z",
+            &["example.com"],
+        );
+        fs::write(
+            certificate_directory.join(CERTIFICATE_STATE_FILE_NAME),
+            br#"{"schemaVersion":1,"certificateId":"3f7c1a9b-1111-4222-8333-444455556666","enabled":false,"identifiers":["example.com"]}"#,
+        )
+        .expect("write state");
+        let store = store(directory.path());
+
+        assert!(
+            store.select_usable("example.com", NOW).is_none(),
+            "a disabled certificate must withdraw its name entirely"
+        );
+    }
+
+    /// Switching a certificate back on restores it without a restart.
+    #[test]
+    fn enabling_a_certificate_again_brings_its_name_back() {
+        let directory = TempDir::new().expect("tempdir");
+        let root = directory.path().join("drive");
+        fs::create_dir_all(&root).expect("create root");
+        let certificate_directory = root.join("org-9/user-1001/example.com-3f7c1a9b");
+        let fingerprint = write_bundle(
+            &certificate_directory,
+            "v1-2027-02-22T09-00-00Z",
+            &["example.com"],
+        );
+        let state_path = certificate_directory.join(CERTIFICATE_STATE_FILE_NAME);
+        fs::write(&state_path, br#"{"enabled":false}"#).expect("write state");
+        let store = store(directory.path());
+        assert!(store.select_usable("example.com", NOW).is_none());
+
+        fs::write(&state_path, br#"{"enabled":true}"#).expect("rewrite state");
+        store.refresh().expect("refresh");
+        assert_eq!(
+            store
+                .select_usable("example.com", NOW)
+                .expect("the certificate answers again")
+                .fingerprint_sha256,
+            fingerprint
+        );
+    }
+
+    /// A missing or unreadable state file leaves the certificate serving.
+    #[test]
+    fn an_absent_or_broken_state_file_reads_as_enabled() {
+        let directory = TempDir::new().expect("tempdir");
+        let root = directory.path().join("drive");
+        fs::create_dir_all(&root).expect("create root");
+        let certificate_directory = root.join("org-9/user-1001/example.com-3f7c1a9b");
+        write_bundle(
+            &certificate_directory,
+            "v1-2027-02-22T09-00-00Z",
+            &["example.com"],
+        );
+        // No state file at all: the previous behaviour must be preserved.
+        let store = store(directory.path());
+        assert!(store.select_usable("example.com", NOW).is_some());
+
+        // A corrupt document must not take a live certificate dark.
+        fs::write(
+            certificate_directory.join(CERTIFICATE_STATE_FILE_NAME),
+            b"{not json",
+        )
+        .expect("write broken state");
+        store.refresh().expect("refresh");
+        assert!(
+            store.select_usable("example.com", NOW).is_some(),
+            "an unreadable switch must not be read as 'off'"
+        );
+    }
+
     fn bundles_are_indexed_by_their_leaf_server_names() {
         let directory = TempDir::new().expect("tempdir");
         let root = directory.path().join("drive");

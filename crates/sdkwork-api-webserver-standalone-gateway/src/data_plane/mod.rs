@@ -13,6 +13,18 @@ pub(crate) mod credential_entry_injection;
 mod delivery_policy;
 mod dns;
 mod drive_certificates;
+#[cfg(feature = "management")]
+mod drive_certificate_sync;
+
+/// Starts the Drive certificate cache projection, when one is configured.
+///
+/// Exposed as a crate function so the data-plane bootstrap does not have to know
+/// the module's shape: it either gets a task to hold or `None` with the reason
+/// already logged.
+#[cfg(feature = "management")]
+pub(crate) fn spawn_certificate_cache_sync() -> Option<tokio::task::JoinHandle<()>> {
+    drive_certificate_sync::spawn_from_env()
+}
 mod error;
 mod fixed_histogram;
 mod forwarded_scheme;
