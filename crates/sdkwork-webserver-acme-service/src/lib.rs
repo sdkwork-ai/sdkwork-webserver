@@ -24,6 +24,10 @@ mod revoke;
 mod self_signed;
 
 pub use account_store::{AcmeAccountStore, EncryptedFileAcmeAccountStore, MemoryAcmeAccountStore};
+
+// The account-store trait's own signature is written in terms of this type, so a
+// consumer implementing the trait must be able to name it.
+pub use instant_acme::AccountCredentials;
 pub use ari::AriRenewalWindow;
 pub use caa::{acme_directory_profile, AcmeDirectoryProfile};
 pub use challenge_policy::{
