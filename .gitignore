@@ -1,5 +1,8 @@
 target/
 **/target/
+# Cargo invoked with a Windows absolute target dir from an MSYS/Git-bash
+# shell can materialize the drive-colon escaped as a literal directory.
+/C*Users*/
 node_modules/
 **/node_modules/
 dist/

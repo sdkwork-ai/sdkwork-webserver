@@ -123,6 +123,17 @@ fn validate_contact_email(value: &str) -> AcmeServiceResult<()> {
     if local.is_empty() || domain.is_empty() || domain.starts_with('.') || domain.ends_with('.') {
         return Err(AcmeServiceError::config("ACME contact email is invalid"));
     }
+    // Every ACME authority refuses a contact whose domain has no dot: the address is
+    // submitted to the CA and rejected there with `invalidContact` — *after* the
+    // attempt has been made, which turns a configuration typo into a certificate that
+    // can never be issued. `admin@localhost` is the shape that slips through a
+    // local-only check and fails at the CA every single time.
+    if !domain.contains('.') {
+        return Err(AcmeServiceError::config(
+            "ACME contact email domain must contain at least one dot; \
+             authorities reject addresses such as admin@localhost",
+        ));
+    }
     Ok(())
 }
 
@@ -159,6 +170,36 @@ mod tests {
     fn typed_config_is_validated() {
         let config = config().expect("config");
         config.validate().expect("validate");
+    }
+
+    /// An address with no dot in the domain is accepted by no ACME authority, and the
+    /// rejection only happens when an order is created. Catching it here turns a
+    /// certificate that can never be issued into a startup error naming the problem.
+    #[test]
+    fn rejects_a_contact_domain_the_authority_would_reject() {
+        for rejected in ["admin@localhost", "ops@intranet", "a@b"] {
+            let error = AcmeConfig::new(
+                "https://acme-staging-v02.api.letsencrypt.org/directory".to_string(),
+                rejected.to_string(),
+                30,
+                None,
+                false,
+            )
+            .expect_err("a dotless contact domain must be refused");
+            assert!(
+                format!("{error}").contains("at least one dot"),
+                "the refusal must name the rule for {rejected}: {error}"
+            );
+        }
+        // A dotted domain stays valid.
+        assert!(AcmeConfig::new(
+            "https://acme-staging-v02.api.letsencrypt.org/directory".to_string(),
+            "admin@birdcoder.com".to_string(),
+            30,
+            None,
+            false,
+        )
+        .is_ok());
     }
 
     #[test]
