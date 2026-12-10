@@ -4680,7 +4680,9 @@ dependencies = [
  "sdkwork-web-contract",
  "sdkwork-web-core",
  "serde_json",
+ "sqlx",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -5535,6 +5537,8 @@ dependencies = [
  "quick-xml",
  "rand_core 0.6.4",
  "reqwest 0.13.1",
+ "ring",
+ "rsa",
  "sdkwork-database-config",
  "sdkwork-database-sqlx",
  "sdkwork-iam-bootstrap",
@@ -5548,6 +5552,7 @@ dependencies = [
  "sha1 0.10.7",
  "sha2 0.10.9",
  "sqlx",
+ "tokio",
  "tracing",
  "urlencoding",
  "uuid",
@@ -5699,6 +5704,7 @@ dependencies = [
  "sdkwork-intelligence-mcp-service",
  "sdkwork-mcp-contract",
  "sdkwork-utils-rust",
+ "sdkwork-web-bootstrap",
  "serde_json",
  "sqlx",
 ]
@@ -5756,6 +5762,7 @@ dependencies = [
  "sdkwork-intelligence-skills-service",
  "sdkwork-skills-contract",
  "sdkwork-utils-rust",
+ "sdkwork-web-bootstrap",
  "serde_json",
  "sqlx",
 ]

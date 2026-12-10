@@ -593,7 +593,7 @@ impl SliceFetcher {
     }
 
     fn cache_key(&self, slice_range: &str, vary_names: &[String]) -> CacheKey {
-        CacheKey::new(
+        let key = CacheKey::new(
             self.method.as_str(),
             &self.external_authority,
             &self.normalized_path,
@@ -601,7 +601,14 @@ impl SliceFetcher {
             vary_names,
             &self.request_headers,
         )
-        .with_variant(slice_range)
+        .with_variant(slice_range);
+        match self.route.proxy_cache_key.as_deref() {
+            Some(template) => match self.variables.as_ref() {
+                Some(variables) => key.with_custom_identity(variables.expand(template)),
+                None => key,
+            },
+            None => key,
+        }
     }
 
     /// Look up one slice. A `Vary`-bearing stored slice is re-keyed with the
@@ -613,12 +620,10 @@ impl SliceFetcher {
         }
         let cache = self.cache.as_ref()?;
         let base = self.cache_key(slice_range, &[]);
-        let hit = cache.lookup(&base).await?;
-        if hit.metadata.vary.is_empty() {
-            return Some(hit);
-        }
-        let refined = self.cache_key(slice_range, &hit.metadata.vary);
-        cache.lookup(&refined).await
+        cache
+            .resolve(&base, &self.request_headers)
+            .await
+            .map(|(_key, entry)| entry)
     }
 
     /// Store one slice body under its slice-specific key. A refusal to store
@@ -676,6 +681,8 @@ impl SliceFetcher {
                 })
                 .collect(),
             vary: vary.clone(),
+            vary_index: false,
+            no_cache: freshness.no_cache,
             fresh_seconds: freshness.fresh_seconds.unwrap_or(0),
         };
         let key = self.cache_key(slice_range, &vary);

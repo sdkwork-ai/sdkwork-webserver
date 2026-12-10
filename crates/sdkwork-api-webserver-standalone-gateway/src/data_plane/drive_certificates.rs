@@ -105,6 +105,10 @@ const CACHE_METADATA_FILE_NAME: &str = "drive-bundle.json";
 const CACHE_SCHEMA_VERSION: u32 = 1;
 /// The control plane's switch file, at the certificate folder level.
 const CERTIFICATE_STATE_FILE_NAME: &str = "state.json";
+/// Marker written after a successful current-version projection. Its contents
+/// are one version directory name; older directories stay on disk for recovery
+/// but do not participate in SNI selection.
+pub(super) const CURRENT_VERSION_FILE_NAME: &str = "current-version";
 
 /// Why the Drive certificate source could not be used.
 #[derive(Debug, thiserror::Error)]
@@ -646,6 +650,12 @@ impl DriveCertificateStore {
                 let Some(certificate_name) = certificate_name.to_str() else {
                     continue;
                 };
+                let current_version = fs::read_to_string(
+                    certificate_path.join(CURRENT_VERSION_FILE_NAME),
+                )
+                .ok()
+                .map(|value| value.trim().to_owned())
+                .filter(|value| valid_bundle_id(value));
                 for (version_name, version_path) in
                     read_child_directories(&certificate_path, &self.config.root)?
                 {
@@ -654,6 +664,11 @@ impl DriveCertificateStore {
                     };
                     if !version_name.starts_with('v') || !has_bundle_files(&version_path) {
                         continue;
+                    }
+                    if let Some(current) = current_version.as_deref() {
+                        if current != version_name {
+                            continue;
+                        }
                     }
                     directories.push((
                         format!("{organization}/{user_name}/{certificate_name}/{version_name}"),
@@ -767,6 +782,9 @@ impl DriveCertificateStore {
             if unchanged {
                 return Ok(refreshed);
             }
+            if let Err(error) = self.write_cache_metadata(&refreshed) {
+                warn!(error = %error, bundle_id, "could not persist a changed certificate switch");
+            }
             lock_unpoisoned(&self.bundle_cache).insert(bundle_id.to_owned(), refreshed.clone());
             return Ok(refreshed);
         }
@@ -822,9 +840,13 @@ impl DriveCertificateStore {
     /// [`read_cache_metadata`] then rejects the entry instead of serving the
     /// wrong certificate.
     fn cache_directory_for(&self, bundle_id: &str) -> PathBuf {
+        // Nested library ids contain `/` and can exceed a Unix path component's
+        // 255-byte limit after separators are flattened. Hash the stable id and
+        // keep the original in metadata; the metadata check prevents collisions
+        // from ever serving another certificate.
         self.config
             .cache_root
-            .join(bundle_id.replace(['/', '\\'], "-"))
+            .join(format!("bundle-{}", sha256_hash(bundle_id.as_bytes())))
     }
 
     fn restore_from_cache(&self) -> Result<usize, DriveCertificateError> {
@@ -841,6 +863,8 @@ impl DriveCertificateStore {
                 )))
             }
         };
+        let mut selected_by_certificate: std::collections::BTreeMap<String, (String, PathBuf, CacheMetadata)> =
+            std::collections::BTreeMap::new();
         let mut bundles = Vec::new();
         for entry in entries {
             let entry = entry.map_err(|error| {
@@ -856,17 +880,40 @@ impl DriveCertificateStore {
             if !valid_bundle_id(entry_name) {
                 continue;
             }
-            // The cache directory name is the bundle id with its path separators
-            // flattened, so the id is read back from the metadata the entry was
-            // written with; a cache without it cannot say which bundle it holds.
-            let Some(metadata) = read_cache_metadata(&entry.path(), entry_name) else {
+            // The directory name is only a storage key. The authoritative id is
+            // in metadata because nested ids are hashed (and older releases
+            // flattened separators) into a single path component.
+            let Some(metadata) = read_cache_metadata(&entry.path(), None) else {
                 continue;
             };
-            let bundle_id = metadata.bundle_id;
-            match self.load_drive_bundle(&entry.path(), &bundle_id, provider) {
+            let bundle_id = metadata.bundle_id.clone();
+            if let Some((certificate_id, _)) = bundle_id.rsplit_once('/') {
+                let replace = selected_by_certificate
+                    .get(certificate_id)
+                    .is_none_or(|(_, _, current)| {
+                        metadata.written_at >= current.written_at
+                    });
+                if replace {
+                    selected_by_certificate.insert(
+                        certificate_id.to_owned(),
+                        (bundle_id, entry.path(), metadata),
+                    );
+                }
+                continue;
+            }
+            let enabled = metadata.enabled;
+            match self.load_cached_bundle(&entry.path(), &bundle_id, provider, enabled) {
                 Ok(bundle) => bundles.push(bundle),
                 Err(error) => {
                     debug!(error = %error, "ignoring an unusable Drive certificate cache entry")
+                }
+            }
+        }
+        for (bundle_id, path, metadata) in selected_by_certificate.into_values() {
+            match self.load_cached_bundle(&path, &bundle_id, provider, metadata.enabled) {
+                Ok(bundle) => bundles.push(bundle),
+                Err(error) => {
+                    debug!(error = %error, "ignoring an unusable current Drive certificate cache entry")
                 }
             }
         }
@@ -907,15 +954,29 @@ impl DriveCertificateStore {
         ensure_private_directory(&directory).map_err(|error| {
             DriveCertificateError::Cache(format!("create {}: {error}", directory.display()))
         })?;
-        if read_cache_metadata(&directory, &bundle.bundle_id)
-            .is_some_and(|existing| existing.fingerprint_sha256 == bundle.fingerprint_sha256)
+        let unchanged = read_cache_metadata(&directory, Some(&bundle.bundle_id)).is_some_and(
+            |existing| {
+                existing.fingerprint_sha256 == bundle.fingerprint_sha256
+                    && existing.enabled == bundle.enabled
+            },
+        );
+        if unchanged
             && directory.join(CERTIFICATE_FILE_NAME).is_file()
             && directory.join(PRIVATE_KEY_FILE_NAME).is_file()
         {
             return Ok(());
         }
-        write_atomic_file(&directory.join(CERTIFICATE_FILE_NAME), certificate_pem)?;
-        write_atomic_file(&directory.join(PRIVATE_KEY_FILE_NAME), private_key_pem)?;
+        if !unchanged {
+            write_atomic_file(&directory.join(CERTIFICATE_FILE_NAME), certificate_pem)?;
+            write_atomic_file(&directory.join(PRIVATE_KEY_FILE_NAME), private_key_pem)?;
+        }
+        self.write_cache_metadata(bundle)?;
+        sync_directory(&self.config.cache_root);
+        Ok(())
+    }
+
+    fn write_cache_metadata(&self, bundle: &CachedBundle) -> Result<(), DriveCertificateError> {
+        let directory = self.cache_directory_for(&bundle.bundle_id);
         let metadata = CacheMetadata {
             schema_version: CACHE_SCHEMA_VERSION,
             bundle_id: bundle.bundle_id.clone(),
@@ -923,14 +984,59 @@ impl DriveCertificateStore {
             server_names: bundle.server_names.clone(),
             not_before_unix_seconds: bundle.not_before_unix_seconds,
             not_after_unix_seconds: bundle.not_after_unix_seconds,
+            enabled: bundle.enabled,
             written_at: datetime::format_datetime(datetime::now(), None),
         };
         let serialized = serde_json::to_vec(&metadata).map_err(|error| {
             DriveCertificateError::Cache(format!("serialize metadata: {error}"))
         })?;
-        write_atomic_file(&directory.join(CACHE_METADATA_FILE_NAME), &serialized)?;
-        sync_directory(&self.config.cache_root);
-        Ok(())
+        write_atomic_file(&directory.join(CACHE_METADATA_FILE_NAME), &serialized)
+    }
+
+    fn load_cached_bundle(
+        &self,
+        directory: &Path,
+        bundle_id: &str,
+        provider: &CryptoProvider,
+        enabled: bool,
+    ) -> Result<CachedBundle, DriveCertificateError> {
+        let certificate_path = directory.join(CERTIFICATE_FILE_NAME);
+        let private_key_path = directory.join(PRIVATE_KEY_FILE_NAME);
+        let certificate_stat = bundle_file_stat(&certificate_path, bundle_id)?;
+        let private_key_stat = bundle_file_stat(&private_key_path, bundle_id)?;
+        let certificate_pem = read_bundle_file(&certificate_path, bundle_id)?;
+        let private_key_pem = read_bundle_file(&private_key_path, bundle_id)?;
+        let loaded = load_certificate_bundle(&certificate_pem, &private_key_pem, provider, true)
+            .map_err(|error| DriveCertificateError::Bundle {
+                bundle_id: bundle_id.to_owned(),
+                detail: error.to_string(),
+            })?;
+        let server_names = normalize_bundle_server_names(&loaded.server_names);
+        if server_names.is_empty() {
+            return Err(DriveCertificateError::Bundle {
+                bundle_id: bundle_id.to_owned(),
+                detail: "cached certificate has no indexable server name".to_owned(),
+            });
+        }
+        let cached = CachedBundle {
+            bundle_id: bundle_id.to_owned(),
+            certificate_stat,
+            private_key_stat,
+            newest_modified: newest_modified(certificate_stat, private_key_stat),
+            fingerprint_sha256: loaded.leaf_fingerprint_sha256.clone(),
+            server_names,
+            not_before_unix_seconds: loaded.not_before_unix_seconds,
+            not_after_unix_seconds: loaded.not_after_unix_seconds,
+            enabled,
+            resolvable: Arc::new(ResolvableCertificate::new(
+                Arc::new(loaded.certified_key),
+                loaded.leaf_fingerprint_sha256.clone(),
+                loaded.not_before_unix_seconds,
+                loaded.not_after_unix_seconds,
+            )),
+        };
+        lock_unpoisoned(&self.bundle_cache).insert(bundle_id.to_owned(), cached.clone());
+        Ok(cached)
     }
 
     fn prune_cache(&self, bundles: &[CachedBundle]) {
@@ -944,10 +1050,10 @@ impl DriveCertificateStore {
         };
         for entry in entries.flatten() {
             let name = entry.file_name();
-            let Some(bundle_id) = name.to_str() else {
+            let Some(directory_name) = name.to_str() else {
                 continue;
             };
-            if !valid_bundle_id(bundle_id) || referenced.contains(bundle_id) {
+            if !valid_bundle_id(directory_name) {
                 continue;
             }
             let path = entry.path();
@@ -957,10 +1063,12 @@ impl DriveCertificateStore {
             if !file_type.is_dir() || file_type.is_symlink() {
                 continue;
             }
-            // Only remove directories this source owns. A foreign directory
-            // that happens to use a valid bundle name (or a cache root pointed
-            // at the wrong place) is not ours to delete.
-            if read_cache_metadata(&path, bundle_id).is_none() {
+            // Only remove directories this source owns. The id comes from
+            // metadata, not the hashed/flattened directory name.
+            let Some(metadata) = read_cache_metadata(&path, None) else {
+                continue;
+            };
+            if referenced.contains(metadata.bundle_id.as_str()) {
                 continue;
             }
             if fs::remove_dir_all(&path).is_ok() {
@@ -1235,10 +1343,12 @@ struct CacheMetadata {
     server_names: Vec<String>,
     not_before_unix_seconds: i64,
     not_after_unix_seconds: i64,
+    #[serde(default = "default_enabled")]
+    enabled: bool,
     written_at: String,
 }
 
-fn read_cache_metadata(directory: &Path, bundle_id: &str) -> Option<CacheMetadata> {
+fn read_cache_metadata(directory: &Path, expected_bundle_id: Option<&str>) -> Option<CacheMetadata> {
     let path = directory.join(CACHE_METADATA_FILE_NAME);
     let metadata = fs::symlink_metadata(&path).ok()?;
     if !metadata.is_file() || metadata.file_type().is_symlink() {
@@ -1249,8 +1359,9 @@ fn read_cache_metadata(directory: &Path, bundle_id: &str) -> Option<CacheMetadat
     }
     let bytes = fs::read(&path).ok()?;
     let decoded: CacheMetadata = serde_json::from_slice(&bytes).ok()?;
-    (decoded.schema_version == CACHE_SCHEMA_VERSION && decoded.bundle_id == bundle_id)
-        .then_some(decoded)
+    (decoded.schema_version == CACHE_SCHEMA_VERSION
+        && expected_bundle_id.is_none_or(|expected| decoded.bundle_id == expected))
+    .then_some(decoded)
 }
 
 fn write_atomic_file(path: &Path, content: &[u8]) -> Result<(), DriveCertificateError> {
@@ -1529,7 +1640,6 @@ mod tests {
         index
     }
 
-    #[test]
     /// The control plane's nested library layout is discovered and served.
     ///
     /// This is the shape `sdkwork-deployments` writes: one space per tenant,
@@ -1673,6 +1783,7 @@ mod tests {
         );
     }
 
+    #[test]
     fn bundles_are_indexed_by_their_leaf_server_names() {
         let directory = TempDir::new().expect("tempdir");
         let root = directory.path().join("drive");
@@ -1888,6 +1999,80 @@ mod tests {
                 .expect("cached certificate")
                 .fingerprint_sha256,
             fingerprint
+        );
+    }
+
+    #[test]
+    fn nested_disk_cache_restores_identity_and_disabled_switch() {
+        let directory = TempDir::new().expect("tempdir");
+        let root = directory.path().join("drive");
+        let bundle_id = "org-9/user-1001/example.com-3f7c1a9b/v1-current";
+        let version_directory = root.join(bundle_id);
+        write_bundle(&root, bundle_id, &["nested.example.test"]);
+        let state_path = version_directory
+            .parent()
+            .expect("certificate directory")
+            .join(CERTIFICATE_STATE_FILE_NAME);
+        fs::write(&state_path, br#"{"enabled":false}"#).expect("write off state");
+        let store = store(directory.path());
+        assert!(store.select_usable("nested.example.test", NOW).is_none());
+        drop(store);
+
+        // Simulate a Drive outage during restart: only the private resolved
+        // cache remains. The original nested id and switch must come from
+        // metadata rather than the hashed cache directory name.
+        fs::remove_dir_all(&root).expect("remove drive root");
+        let restored = load_store(directory.path(), false);
+        assert_eq!(restored.bundle_count(), 1);
+        assert!(
+            restored.select_usable("nested.example.test", NOW).is_none(),
+            "disabled state must survive a restart"
+        );
+    }
+
+    #[test]
+    fn current_version_marker_excludes_old_versions_during_scan_and_restore() {
+        let directory = TempDir::new().expect("tempdir");
+        let root = directory.path().join("drive");
+        let certificate_directory = root.join("org-9/user-1001/example.com-3f7c1a9b");
+        let old_fingerprint = write_bundle(
+            &certificate_directory,
+            "v1-old",
+            &["current.example.test"],
+        );
+        let current_fingerprint = write_bundle(
+            &certificate_directory,
+            "v2-current",
+            &["current.example.test"],
+        );
+        fs::write(
+            certificate_directory.join(CURRENT_VERSION_FILE_NAME),
+            b"v2-current",
+        )
+        .expect("write current marker");
+
+        let store = store(directory.path());
+        assert_eq!(store.bundle_count(), 1);
+        assert_eq!(
+            store
+                .select_usable("current.example.test", NOW)
+                .expect("current version")
+                .fingerprint_sha256,
+            current_fingerprint
+        );
+        assert_ne!(old_fingerprint, current_fingerprint);
+        drop(store);
+
+        fs::remove_dir_all(&root).expect("simulate Drive outage");
+        let restored = load_store(directory.path(), false);
+        assert_eq!(restored.bundle_count(), 1);
+        assert_eq!(
+            restored
+                .select_usable("current.example.test", NOW)
+                .expect("restored current version")
+                .fingerprint_sha256,
+            current_fingerprint,
+            "disk recovery must not resurrect the unmarked old version"
         );
     }
 

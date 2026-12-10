@@ -14,6 +14,16 @@ pub(crate) struct ResponseMetadata {
     pub headers: Vec<(String, String)>,
     /// Effective `Vary` field list of the cached representation.
     pub vary: Vec<String>,
+    /// A base-key entry that stores only the `Vary` field list. Its body is
+    /// empty and it must never be served as a response; representations live
+    /// under keys refined by the current request headers.
+    #[serde(default)]
+    pub vary_index: bool,
+    /// `Cache-Control: no-cache` means the stored representation may only be
+    /// used after successful origin revalidation. Until conditional requests
+    /// are implemented for this proxy path, such entries never count as hits.
+    #[serde(default)]
+    pub no_cache: bool,
     /// Seconds the entry remains fresh after insertion (from
     /// Cache-Control/Expires, clamped).
     pub fresh_seconds: u64,

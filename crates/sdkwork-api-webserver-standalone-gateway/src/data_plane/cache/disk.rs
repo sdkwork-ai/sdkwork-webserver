@@ -338,6 +338,8 @@ mod tests {
                 status: 200,
                 headers: vec![("content-type".to_owned(), "text/plain".to_owned())],
                 vary: Vec::new(),
+                vary_index: false,
+                no_cache: false,
                 fresh_seconds: 60,
             },
             Bytes::from_static(body),

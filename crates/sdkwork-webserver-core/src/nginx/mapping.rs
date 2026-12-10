@@ -639,6 +639,17 @@ pub fn materialize_nginx_app(
             "proxy_cache" => {
                 mapper.http_proxy_cache = Some(mapper.materialize_proxy_cache(directive)?);
             }
+            "proxy_cache_key" => {
+                let [key] = directive.args.as_slice() else {
+                    return Err(NginxConfigError::unsupported(
+                        directive,
+                        "proxy_cache_key takes exactly one template",
+                    ));
+                };
+                validate_proxy_cache_key_template(directive, key, &mapper.map_results)?;
+                mapper.http_proxy_cache_key = Some(key.clone());
+                mapper.proxy_cache_enabled = true;
+            }
             // Collected by the order-independent pre-scan above.
             "map" | "geo" | "split_clients" => {}
             "fastcgi_pass" => {
@@ -1325,6 +1336,8 @@ struct LocationExtras {
     /// disables); the effective value is resolved over http → server →
     /// location in [`Mapper::attach_location_extras`].
     proxy_cache: Option<bool>,
+    /// Location-level `proxy_cache_key`; resolved over http/server below.
+    proxy_cache_key: Option<String>,
     /// Location-level proxy timeout declarations resolved over http/server.
     proxy_timeouts: ProxyTimeoutsConfig,
     /// nginx `internal`: reachable only through an internal redirect.
@@ -1678,6 +1691,8 @@ struct Mapper<'a> {
     /// replace-on-declare rule; an nginx route that never declares the
     /// directive does not cache, even though the app-level cache exists.
     http_proxy_cache: Option<bool>,
+    /// http-level `proxy_cache_key` inherited by servers/locations.
+    http_proxy_cache_key: Option<String>,
     /// http-level proxy timeout declarations inherited by every server and
     /// location, with each timeout merged independently.
     http_proxy_timeouts: ProxyTimeoutsConfig,
@@ -1697,6 +1712,8 @@ struct Mapper<'a> {
     /// materialized (http ⊕ server); locations inherit it unless they declare
     /// their own.
     server_proxy_cache: Option<bool>,
+    /// `proxy_cache_key` resolved for the current server.
+    server_proxy_cache_key: Option<String>,
     /// nginx http → server resolved proxy timeouts inherited by locations.
     server_proxy_timeouts: ProxyTimeoutsConfig,
     /// http-level `merge_slashes` declaration (nginx default `on`).
@@ -1865,11 +1882,13 @@ impl<'a> Mapper<'a> {
             http_max_ranges: None,
             http_slice_size: None,
             http_proxy_cache: None,
+            http_proxy_cache_key: None,
             http_proxy_timeouts: ProxyTimeoutsConfig::default(),
             http_proxy_response: ProxyResponseDirectives::default(),
             server_proxy_response: ProxyResponseDirectives::default(),
             server_slice_size: None,
             server_proxy_cache: None,
+            server_proxy_cache_key: None,
             server_proxy_timeouts: ProxyTimeoutsConfig::default(),
             http_merge_slashes: None,
             http_underscores_in_headers: None,
@@ -2392,6 +2411,7 @@ impl<'a> Mapper<'a> {
         // value; an undeclared child keeps it (`slice 0` is a declaration).
         let mut server_slice_size: Option<u64> = None;
         let mut server_proxy_cache: Option<bool> = None;
+        let mut server_proxy_cache_key: Option<String> = None;
         let mut server_proxy_timeouts = ProxyTimeoutsConfig::default();
         // nginx http→server→location inheritance for the proxy
         // response-header policy and the request-boundary policies.
@@ -2697,6 +2717,17 @@ impl<'a> Mapper<'a> {
                 }
                 "proxy_cache" => {
                     server_proxy_cache = Some(self.materialize_proxy_cache(child)?);
+                }
+                "proxy_cache_key" => {
+                    let [key] = child.args.as_slice() else {
+                        return Err(NginxConfigError::unsupported(
+                            child,
+                            "proxy_cache_key takes exactly one template",
+                        ));
+                    };
+                    validate_proxy_cache_key_template(child, key, &self.map_results)?;
+                    server_proxy_cache_key = Some(key.clone());
+                    self.proxy_cache_enabled = true;
                 }
                 "proxy_ssl_verify"
                 | "proxy_ssl_trusted_certificate"
@@ -3152,6 +3183,7 @@ impl<'a> Mapper<'a> {
         // The default below is `false`: a location that never declares a cache
         // zone must not serve through the application-level cache.
         self.server_proxy_cache = server_proxy_cache.or(self.http_proxy_cache);
+        self.server_proxy_cache_key = server_proxy_cache_key.or(self.http_proxy_cache_key.clone());
         self.server_proxy_timeouts = self.http_proxy_timeouts.overlay(server_proxy_timeouts);
         // nginx http → server inheritance for the HTTP/2 DATA-frame chunk size;
         // locations inherit this value unless they declare their own.
@@ -3798,6 +3830,9 @@ impl<'a> Mapper<'a> {
         // location's `proxy_cache_path` never turns caching on for the rest of
         // the configuration).
         route["proxyCache"] = json!(extras.proxy_cache.unwrap_or(false));
+        if let Some(key) = extras.proxy_cache_key.as_ref() {
+            route["proxyCacheKey"] = Value::String(key.clone());
+        }
         if !extras.proxy_timeouts.is_empty() {
             route["proxyTimeouts"] =
                 serde_json::to_value(extras.proxy_timeouts).map_err(|error| {
@@ -4578,6 +4613,18 @@ impl<'a> Mapper<'a> {
                     extras.proxy_cache = Some(self.materialize_proxy_cache(child)?);
                 }
                 "proxy_cache_key" => {
+                    let [key] = child.args.as_slice() else {
+                        return Err(NginxConfigError::unsupported(
+                            child,
+                            "proxy_cache_key takes exactly one template",
+                        ));
+                    };
+                    validate_proxy_cache_key_template(
+                        child,
+                        key,
+                        &location_rewrite_variables,
+                    )?;
+                    extras.proxy_cache_key = Some(key.clone());
                     self.proxy_cache_enabled = true;
                 }
                 "proxy_ssl_verify"
@@ -5967,6 +6014,9 @@ impl<'a> Mapper<'a> {
         }
         if extras.proxy_cache.is_none() {
             extras.proxy_cache = self.server_proxy_cache;
+        }
+        if extras.proxy_cache_key.is_none() {
+            extras.proxy_cache_key = self.server_proxy_cache_key.clone();
         }
         extras.proxy_timeouts = self.server_proxy_timeouts.overlay(extras.proxy_timeouts);
         extras.rewrite_phase = location_rewrite_phase;
@@ -13790,6 +13840,35 @@ const CGI_CACHE_TEMPLATE_VARIABLES: &[&str] = &[
     "fastcgi_path_info",
     "https",
 ];
+
+fn validate_proxy_cache_key_template(
+    directive: &NginxDirective,
+    template: &str,
+    known: &[String],
+) -> Result<(), NginxConfigError> {
+    if template.is_empty() || template.len() > 4096 {
+        return Err(NginxConfigError::unsupported(
+            directive,
+            "proxy_cache_key template must be 1..4096 bytes",
+        ));
+    }
+    for variable in crate::config::template_variables(template)
+        .map_err(|message| NginxConfigError::unsupported(directive, message))?
+    {
+        // Slice identity is also added structurally by the runtime. It is empty
+        // outside the slice pipeline, exactly like nginx's `$slice_range`.
+        if variable.name != "slice_range" && !rewrite_variable_is_known(&variable.name, known) {
+            return Err(NginxConfigError::unsupported(
+                directive,
+                format!(
+                    "proxy_cache_key variable `${{{}}}` is not resolvable from the request; use request variables, a declared map result, or an earlier `set`",
+                    variable.name
+                ),
+            ));
+        }
+    }
+    Ok(())
+}
 
 fn validate_cgi_cache_template(
     directive: &NginxDirective,

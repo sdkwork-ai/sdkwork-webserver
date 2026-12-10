@@ -783,6 +783,7 @@ http {
         server_name http.example.com;
         location / {
             proxy_cache cache;
+            proxy_cache_key "$host$request_uri$cookie_session";
             proxy_cache_valid 200 5m;
             proxy_cache_use_stale error timeout;
             proxy_pass http://127.0.0.1:9001;
@@ -803,6 +804,43 @@ http {
                 .unwrap()
                 .contains("var/cache/nginx"));
             assert_eq!(config.proxy_cache.default_ttl_seconds, 300);
+            let route = &config.virtual_hosts[0].routes[0];
+            assert_eq!(
+                route.proxy_cache_key.as_deref(),
+                Some("$host$request_uri$cookie_session")
+            );
+        },
+    },
+    SurfaceCase {
+        name: "proxy_cache_key inherits server scope and map variables",
+        nginx: r#"
+http {
+    map $cookie_session $cache_identity {
+        default $cookie_session;
+    }
+    server {
+        listen 80;
+        server_name cache-key.example.com;
+        proxy_cache_key "$scheme$host$request_uri$cache_identity";
+        location / {
+            proxy_cache cache;
+            proxy_pass http://127.0.0.1:9001;
+        }
+        location /public {
+            proxy_cache_key "$request_uri";
+            proxy_cache cache;
+            proxy_pass http://127.0.0.1:9001;
+        }
+    }
+}
+"#,
+        check: |config| {
+            let routes = &config.virtual_hosts[0].routes;
+            assert_eq!(
+                routes[0].proxy_cache_key.as_deref(),
+                Some("$scheme$host$request_uri$cache_identity")
+            );
+            assert_eq!(routes[1].proxy_cache_key.as_deref(), Some("$request_uri"));
         },
     },
     SurfaceCase {

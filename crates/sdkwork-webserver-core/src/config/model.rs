@@ -3948,6 +3948,12 @@ pub struct RouteConfig {
     /// location declares `proxy_cache_path`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proxy_cache: Option<bool>,
+    /// Effective nginx `proxy_cache_key` template. `None` uses the historical
+    /// method/host/path/query identity; a declared template is expanded from
+    /// request variables and participates in lookup, Vary refinement, stale
+    /// fallback, and single-flight coalescing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proxy_cache_key: Option<String>,
     /// Effective nginx `proxy_connect_timeout`, `proxy_read_timeout`, and
     /// `proxy_send_timeout` values resolved over http → server → location.
     /// Read and send values are idle timeouts between body frames.

@@ -342,6 +342,24 @@ impl Drop for ProbeClaimLease<'_> {
     }
 }
 
+fn make_proxy_cache_key(
+    method: &str,
+    authority: &str,
+    path: &str,
+    query: Option<&str>,
+    vary_names: &[String],
+    headers: &axum::http::HeaderMap,
+    custom_identity: Option<&str>,
+) -> super::cache::CacheKey {
+    let key = super::cache::CacheKey::new(
+        method, authority, path, query, vary_names, headers,
+    );
+    match custom_identity {
+        Some(identity) => key.with_custom_identity(identity),
+        None => key,
+    }
+}
+
 pub(super) struct ProxyRequestContext<'a> {
     pub generation: &'a Arc<RuntimeGeneration>,
     pub upstream_ref: &'a str,
@@ -462,29 +480,32 @@ pub(super) async fn proxy_request_cached(
         return proxy_request(context, request).await;
     }
 
-    let base_key = super::cache::CacheKey::new(
+    let custom_identity = match context.route.proxy_cache_key.as_deref() {
+        Some(template) => match context.variables {
+            Some(variables) => Some(variables.expand(template)),
+            None => {
+                // A subrequest may have a different variable environment.
+                // Never evaluate a cookie/header template with empty values:
+                // doing so would merge unrelated users' cache entries.
+                tracing::warn!(
+                    "proxy_cache_key requires the main request variable environment; bypassing the shared cache"
+                );
+                return proxy_request(context, request).await;
+            }
+        },
+        None => None,
+    };
+    let base_key = make_proxy_cache_key(
         request.method().as_str(),
         context.external_authority,
         context.normalized_path,
         request.uri().query(),
         &[],
         request.headers(),
+        custom_identity.as_deref(),
     );
-    if let Some(hit) = cache.lookup(&base_key).await {
-        if hit.metadata.vary.is_empty() {
-            return cached_proxy_response(hit, request.headers());
-        }
-        let refined = super::cache::CacheKey::new(
-            request.method().as_str(),
-            context.external_authority,
-            context.normalized_path,
-            request.uri().query(),
-            &hit.metadata.vary,
-            request.headers(),
-        );
-        if let Some(refined_hit) = cache.lookup(&refined).await {
-            return cached_proxy_response(refined_hit, request.headers());
-        }
+    if let Some((_key, hit)) = cache.resolve(&base_key, request.headers()).await {
+        return cached_proxy_response(hit, request.headers());
     }
 
     // Single-flight: collapse concurrent fills per key. The fill guard
@@ -501,7 +522,7 @@ pub(super) async fn proxy_request_cached(
             // `notify_waiters` only wakes already-enabled futures).
             let mut notified = std::pin::pin!(waiter.notified());
             notified.as_mut().enable();
-            if let Some(hit) = cache.lookup(&base_key).await {
+            if let Some((_key, hit)) = cache.resolve(&base_key, request.headers()).await {
                 return cached_proxy_response(hit, request.headers());
             }
             // The fill guard now lives until the upstream body has been
@@ -514,7 +535,7 @@ pub(super) async fn proxy_request_cached(
             {
                 return proxy_request(context, request).await;
             }
-            if let Some(hit) = cache.lookup(&base_key).await {
+            if let Some((_key, hit)) = cache.resolve(&base_key, request.headers()).await {
                 return cached_proxy_response(hit, request.headers());
             }
             // The fill was cancelled or the object was not stored: fall back
@@ -529,8 +550,10 @@ pub(super) async fn proxy_request_cached(
     // Upstream failure: fall back to a stale entry when one exists (nginx
     // `proxy_cache_use_stale`), keeping the origin available under outages.
     if response.status().is_server_error() {
-        if let Some(stale) = cache.lookup_stale(&base_key).await {
-            return cached_proxy_response(stale, &request_headers);
+        if let Some((_key, stale)) = cache.resolve_stale(&base_key, &request_headers).await {
+            if !stale.metadata.no_cache {
+                return cached_proxy_response(stale, &request_headers);
+            }
         }
     }
     // The fill guard travels into the tee task below: it is released only
@@ -591,9 +614,9 @@ async fn store_proxy_response(
         .collect::<Vec<_>>();
     let vary = response_headers
         .iter()
-        .find(|(name, _)| name.eq_ignore_ascii_case("vary"))
-        .map(|(_, value)| super::cache::parse_vary_header(value))
-        .unwrap_or_default();
+        .filter(|(name, _)| name.eq_ignore_ascii_case("vary"))
+        .flat_map(|(_, value)| super::cache::parse_vary_header(value))
+        .collect::<Vec<_>>();
     // A body that declares itself larger than the cache object ceiling is
     // never consumed: it streams through untouched, exactly like nginx
     // refusing to cache an oversized object while still serving it whole.
@@ -601,7 +624,7 @@ async fn store_proxy_response(
     if declared.is_some_and(|length| length > maximum_bytes) {
         return response;
     }
-    let key = super::cache::CacheKey::new(
+    let mut key = super::cache::CacheKey::new(
         &base_key.method,
         &base_key.host,
         &base_key.path,
@@ -609,10 +632,15 @@ async fn store_proxy_response(
         &vary,
         request_headers,
     );
+    if !base_key.custom_identity.is_empty() {
+        key = key.with_custom_identity(&base_key.custom_identity);
+    }
     let metadata = super::cache::ResponseMetadata {
         status: status.as_u16(),
         headers: response_headers,
         vary,
+        vary_index: false,
+        no_cache: freshness.no_cache,
         fresh_seconds: freshness.fresh_seconds.unwrap_or(0),
     };
     let (parts, body) = response.into_parts();

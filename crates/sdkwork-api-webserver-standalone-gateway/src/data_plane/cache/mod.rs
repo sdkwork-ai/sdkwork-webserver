@@ -22,7 +22,7 @@ pub(crate) mod policy;
 
 pub(crate) use backend::{CacheBackend, MemoryCacheBackend};
 pub(crate) use entry::{decide_cacheability, CacheDecision, CachedResponse, ResponseMetadata};
-pub(crate) use key::{parse_vary_header, CacheKey};
+pub(crate) use key::{has_wildcard_vary, parse_vary_header, CacheKey};
 pub(crate) use policy::freshness_for;
 
 use std::{path::PathBuf, sync::Arc, time::Duration};
@@ -181,8 +181,8 @@ impl HttpResponseCache {
     pub(crate) async fn lookup(&self, key: &CacheKey) -> Option<CachedResponse> {
         tracing::debug!(?key, "proxy cache lookup");
         let entry = self.store_get(key).await?;
-        if entry.expired() {
-            if !entry.stale_available() {
+        if entry.metadata.no_cache || entry.expired() {
+            if entry.expired() && !entry.stale_available() {
                 self.store_remove(key).await;
             }
             self.metrics.record_proxy_cache_miss();
@@ -199,8 +199,49 @@ impl HttpResponseCache {
             .filter(|entry| entry.stale_available())
     }
 
-    /// Insert a response into the cache. `CacheDecision::NoStore` responses
-    /// are never stored; oversized responses are rejected.
+    /// Resolve a request against the base `Vary` index and its exact-header
+    /// representation. A legacy base response without an index remains
+    /// readable so rolling upgrades do not invalidate the disk cache.
+    pub(crate) async fn resolve(
+        &self,
+        base_key: &CacheKey,
+        headers: &axum::http::HeaderMap,
+    ) -> Option<(CacheKey, CachedResponse)> {
+        let base = base_key.base_identity();
+        let index = self.lookup(&base).await?;
+        if !index.metadata.vary_index {
+            return Some((base, index));
+        }
+        if index.metadata.vary.is_empty() || has_wildcard_vary(&index.metadata.vary) {
+            return None;
+        }
+        let refined = base.vary_refined(&index.metadata.vary, headers);
+        self.lookup(&refined).await.map(|entry| (refined, entry))
+    }
+
+    /// Resolve an expired/stale representation using the same `Vary` index.
+    pub(crate) async fn resolve_stale(
+        &self,
+        base_key: &CacheKey,
+        headers: &axum::http::HeaderMap,
+    ) -> Option<(CacheKey, CachedResponse)> {
+        let base = base_key.base_identity();
+        let index = self.store_get(&base).await?;
+        if !index.metadata.vary_index {
+            return index.stale_available().then_some((base, index));
+        }
+        if index.metadata.vary.is_empty() || has_wildcard_vary(&index.metadata.vary) {
+            return None;
+        }
+        let refined = base.vary_refined(&index.metadata.vary, headers);
+        self.lookup_stale(&refined)
+            .await
+            .map(|entry| (refined, entry))
+    }
+
+    /// Insert a response and, when `Vary` is present, publish the field index
+    /// at the base key. The index is tiny but carries the same freshness
+    /// anchors; an expired index cannot direct requests to a stale variant.
     pub(crate) async fn insert(
         &self,
         key: CacheKey,
@@ -211,13 +252,41 @@ impl HttpResponseCache {
         if !decision.cacheable || body.len() as u64 > self.maximum_object_bytes {
             return;
         }
+        if has_wildcard_vary(&response.vary) {
+            tracing::debug!("refusing to cache a response with Vary: *");
+            return;
+        }
         let ttl = decision
             .ttl
             .unwrap_or(self.default_ttl)
             .min(self.default_ttl.saturating_mul(4));
+        let vary = response.vary.clone();
+        let base = key.base_identity();
+        let mut response = response;
+        response.vary_index = false;
         let entry = CachedResponse::new(response, body, ttl, self.stale_ttl);
         tracing::debug!(?key, ttl_seconds = ttl.as_secs(), "proxy cache store");
         self.store_insert(key, entry).await;
+        if !vary.is_empty() {
+            let mut index_metadata = ResponseMetadata {
+                status: 0,
+                headers: Vec::new(),
+                vary,
+                vary_index: true,
+                no_cache: false,
+                fresh_seconds: ttl.as_secs(),
+            };
+            // Do not let a no-cache index hide the stored representation's
+            // revalidation state; freshness is governed by the actual entry.
+            index_metadata.no_cache = false;
+            let index = CachedResponse::new(
+                index_metadata,
+                bytes::Bytes::new(),
+                ttl,
+                self.stale_ttl,
+            );
+            self.store_insert(base, index).await;
+        }
         self.metrics.record_proxy_cache_store();
     }
 
@@ -336,6 +405,8 @@ mod tests {
                 ("etag".to_owned(), etag.to_owned()),
             ],
             vary: Vec::new(),
+            vary_index: false,
+            no_cache: false,
             fresh_seconds: 60,
         }
     }
@@ -392,6 +463,33 @@ mod tests {
                 .await;
         }
         assert!(cache.lookup(&k).await.is_none(), "LRU must evict /one");
+    }
+
+    #[tokio::test]
+    async fn no_cache_entry_is_not_a_fresh_hit_but_remains_available_for_stale_diagnostics() {
+        let cache = HttpResponseCache::new(&config(), metrics());
+        let k = key("/no-cache");
+        let mut metadata = response("\"v1\"");
+        metadata.no_cache = true;
+        cache
+            .insert(
+                k.clone(),
+                metadata,
+                Bytes::from_static(b"one"),
+                CacheDecision {
+                    cacheable: true,
+                    ttl: Some(std::time::Duration::from_secs(60)),
+                },
+            )
+            .await;
+        assert!(
+            cache.lookup(&k).await.is_none(),
+            "no-cache requires origin validation before direct reuse"
+        );
+        assert!(
+            cache.store_get(&k).await.is_some(),
+            "the stored representation remains available for future conditional revalidation"
+        );
     }
 
     #[tokio::test]
@@ -490,10 +588,93 @@ mod tests {
         assert!(!decide_cacheability(404, &HeaderMap::new(), Some(60)).cacheable);
     }
 
+    #[tokio::test]
+    async fn vary_index_resolves_only_the_matching_request_header_representation() {
+        let cache = HttpResponseCache::new(&config(), metrics());
+        let base = key("/vary");
+        let mut gzip_headers = HeaderMap::new();
+        gzip_headers.insert("accept-encoding", "gzip".parse().unwrap());
+        let mut br_headers = HeaderMap::new();
+        br_headers.insert("accept-encoding", "br".parse().unwrap());
+        let vary = vec!["Accept-Encoding".to_owned()];
+
+        for (encoding, body) in [("gzip", &b"gzip-body"[..]), ("br", &b"br-body"[..])] {
+            let request_headers = if encoding == "gzip" {
+                &gzip_headers
+            } else {
+                &br_headers
+            };
+            let representation = base.vary_refined(&vary, request_headers);
+            let mut metadata = response("\"v1\"");
+            metadata.vary = vary.clone();
+            cache
+                .insert(
+                    representation,
+                    metadata,
+                    Bytes::from_static(body),
+                    CacheDecision {
+                        cacheable: true,
+                        ttl: Some(Duration::from_secs(60)),
+                    },
+                )
+                .await;
+        }
+
+        let (_, gzip_hit) = cache
+            .resolve(&base, &gzip_headers)
+            .await
+            .expect("gzip representation");
+        assert_eq!(gzip_hit.body.as_ref(), b"gzip-body");
+        let (_, br_hit) = cache
+            .resolve(&base, &br_headers)
+            .await
+            .expect("br representation");
+        assert_eq!(br_hit.body.as_ref(), b"br-body");
+        assert!(
+            cache.resolve(&base, &HeaderMap::new()).await.is_none(),
+            "a request without Accept-Encoding must not receive either encoded body"
+        );
+    }
+
+    #[tokio::test]
+    async fn wildcard_vary_is_never_stored_or_served() {
+        let cache = HttpResponseCache::new(&config(), metrics());
+        let base = key("/private-vary");
+        let mut metadata = response("\"v1\"");
+        metadata.vary = vec!["*".to_owned()];
+        cache
+            .insert(
+                base.clone(),
+                metadata,
+                Bytes::from_static(b"private"),
+                CacheDecision {
+                    cacheable: true,
+                    ttl: Some(Duration::from_secs(60)),
+                },
+            )
+            .await;
+        assert!(cache.resolve(&base, &HeaderMap::new()).await.is_none());
+        assert!(cache.store_get(&base).await.is_none());
+    }
+
+    #[test]
+    fn vary_refinement_preserves_custom_identity_and_slice_range() {
+        let mut headers = HeaderMap::new();
+        headers.insert("cookie", "session=alice".parse().unwrap());
+        let base = CacheKey::new("GET", "example.test", "/asset", None, &[], &headers)
+            .with_custom_identity("tenant/asset")
+            .with_variant("bytes=0-1023");
+        let refined = base.vary_refined(&["Cookie".to_owned()], &headers);
+        assert_eq!(refined.custom_identity, "tenant/asset");
+        assert_eq!(refined.variant, "bytes=0-1023");
+        assert_ne!(refined.stable_hash_hex(), base.stable_hash_hex());
+        assert_eq!(refined.base_identity(), base);
+    }
+
     #[test]
     fn vary_parsing_and_keys_are_header_sensitive() {
         let vary = parse_vary_header("Accept-Encoding, User-Agent");
-        assert_eq!(vary, vec!["Accept-Encoding", "User-Agent"]);
+        assert_eq!(vary, vec!["accept-encoding", "user-agent"]);
         let mut headers = HeaderMap::new();
         headers.insert("accept-encoding", "gzip".parse().unwrap());
         let gzip = CacheKey::new("GET", "example.com", "/", None, &vary, &headers);

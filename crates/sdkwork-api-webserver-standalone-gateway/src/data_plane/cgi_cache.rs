@@ -89,6 +89,7 @@ pub(crate) struct CgiCachePlan {
     cache: Arc<HttpResponseCache>,
     policy: CgiCacheConfig,
     key: CacheKey,
+    request_headers: HeaderMap,
     /// Held (never read) so the single-flight slot lives until the fill
     /// response is stored or dropped.
     _fill_guard: Option<FillGuard>,
@@ -132,9 +133,13 @@ impl CgiCachePlan {
                     cacheable: true,
                     ttl: Some(Duration::from_secs(ttl)),
                 };
+                let key = self.key.vary_refined(
+                    &stale.metadata.vary,
+                    &self.request_headers,
+                );
                 self.cache
                     .insert(
-                        self.key.clone(),
+                        key,
                         stale.metadata.clone(),
                         stale.body.clone(),
                         decision,
@@ -225,10 +230,18 @@ impl CgiCachePlan {
         };
         let vary = parts
             .headers
-            .get("vary")
-            .and_then(|value| value.to_str().ok())
-            .map(super::cache::parse_vary_header)
-            .unwrap_or_default();
+            .get_all("vary")
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .flat_map(super::cache::parse_vary_header)
+            .collect::<Vec<_>>();
+        if super::cache::has_wildcard_vary(&vary) {
+            return Some(suppress_body_for_head(
+                Response::from_parts(parts, Body::from(body_bytes)),
+                convert_client_head,
+            ));
+        }
+        let key = self.key.vary_refined(&vary, &self.request_headers);
         let headers = parts
             .headers
             .iter()
@@ -244,6 +257,8 @@ impl CgiCachePlan {
             status: status.as_u16(),
             headers,
             vary,
+            vary_index: false,
+            no_cache: freshness.no_cache,
             fresh_seconds: ttl,
         };
         let store_decision = CacheDecision {
@@ -252,7 +267,7 @@ impl CgiCachePlan {
         };
         self.cache
             .insert(
-                self.key.clone(),
+                key,
                 metadata,
                 body_bytes.clone(),
                 store_decision,
@@ -329,23 +344,21 @@ pub(crate) async fn begin(
     } else {
         build_cache_key(facts, &policy.key, headers)
     };
-    let mut lookup_hit = None;
     if !bypass {
-        if let Some(hit) = cache.lookup(&base_key).await {
-            if hit.metadata.vary.is_empty() {
-                return CgiCacheLookup::Hit(cached_cgi_response(hit, method));
-            }
-            let refined = refine_key(&base_key, &hit.metadata.vary, headers);
-            if let Some(refined_hit) = cache.lookup(&refined).await {
-                return CgiCacheLookup::Hit(cached_cgi_response(refined_hit, method));
-            }
+        if let Some((_key, hit)) = cache.resolve(&base_key, headers).await {
+            return CgiCacheLookup::Hit(cached_cgi_response(hit, method));
         }
-        lookup_hit = Some(());
     }
-    let _ = lookup_hit;
     // Expired-but-still-stale entry powers revalidation, `use_stale` and
     // `background_update`.
-    let stale = cache.lookup_stale(&base_key).await;
+    let stale = if bypass {
+        None
+    } else {
+        cache
+            .resolve_stale(&base_key, headers)
+            .await
+            .map(|(_key, entry)| entry)
+    };
     // nginx does not store a bypassed response: the next non-bypassed request
     // is served from the previously cached entry.
     let store_allowed = !no_cache
@@ -378,7 +391,7 @@ pub(crate) async fn begin(
                 .await
                 .is_ok()
                 {
-                    if let Some(hit) = cache.lookup(&base_key).await {
+                    if let Some((_key, hit)) = cache.resolve(&base_key, headers).await {
                         return CgiCacheLookup::Hit(cached_cgi_response(hit, method));
                     }
                 }
@@ -413,6 +426,7 @@ pub(crate) async fn begin(
         cache,
         policy: policy.clone(),
         key: base_key,
+        request_headers: headers.clone(),
         _fill_guard: fill_guard,
         store_allowed,
         conditional_headers,
@@ -427,10 +441,6 @@ fn build_cache_key(facts: &CgiRequestFacts<'_>, template: &str, headers: &Header
     // is used as a typed container, so the expanded value becomes its
     // identity field.
     CacheKey::new("", &expanded, "", None, &[], headers)
-}
-
-fn refine_key(base: &CacheKey, vary: &[String], headers: &HeaderMap) -> CacheKey {
-    CacheKey::new("", &base.host, "", None, vary, headers)
 }
 
 /// Statuses nginx stores when the caching time comes from an upstream header
