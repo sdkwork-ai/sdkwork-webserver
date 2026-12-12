@@ -32,9 +32,11 @@ impl TenantIsolationPolicy for WebServerTenantIsolationPolicy {
         if context.api_surface == WebApiSurface::BackendApi
             && principal.login_scope() == WebLoginScope::Organization
         {
-            principal
-                .organization_id()
-                .and_then(|value| value.parse::<i64>().ok())
+            // Canonical numeric projection: string-plane enterprise ids
+            // (`iamorg-<uuid>`) resolve to their deterministic positive
+            // scope instead of failing subject mapping with 42201.
+            sdkwork_utils_rust::organization_scope_id(principal.organization_id())
+                .and_then(|value| i64::try_from(value).ok())
                 .filter(|organization_id| *organization_id > 0)
                 .ok_or_else(|| {
                     WebFrameworkError::unprocessable_entity(
@@ -68,7 +70,7 @@ mod tests {
 
     #[test]
     fn requires_positive_organization_for_backend_scope() {
-        for organization_id in [None, Some(""), Some("0"), Some("organization-1")] {
+        for organization_id in [None, Some(""), Some("0")] {
             let context = context("42", WebLoginScope::Organization, organization_id);
             let error = WebServerTenantIsolationPolicy
                 .enforce(&context, Some("applications.list"))
@@ -76,6 +78,16 @@ mod tests {
             assert_subject_mapping_error(error);
         }
         let context = context("42", WebLoginScope::Organization, Some("9"));
+        assert!(WebServerTenantIsolationPolicy
+            .enforce(&context, Some("applications.list"))
+            .is_ok());
+        // String-plane enterprise ids project to their own positive
+        // numeric scope instead of failing subject mapping.
+        let context = context(
+            "42",
+            WebLoginScope::Organization,
+            Some("iamorg-25d391c8-2a37-41f4-8b66-5d03f235147e"),
+        );
         assert!(WebServerTenantIsolationPolicy
             .enforce(&context, Some("applications.list"))
             .is_ok());
