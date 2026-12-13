@@ -52,7 +52,7 @@ bin/docker-deploy.sh install --environment <env> --host ssh://[user@]host[:port]
 | Host Redis | `6379` (system service, no password, `bind 0.0.0.0`) |
 | Space directory | `/opt/deploy` (module clone target `/opt/deploy/sdkwork-space`) |
 | Drive cache | `/opt/deploy/drive` (`SDKWORK_DRIVE_WEBSITE_CACHE_ROOT`) |
-| Certificate directory | `/etc/sdkwork/certs/letsencrypt/<cert-name>/` (TLS environments) |
+| Certificate directory | `/etc/sdkwork/certs/<cert-name>/` (TLS environments) |
 
 External dependencies are the **default mode** (`DEPLOYMENT_SPEC.md` §6.1); embedded postgres/redis containers are an explicit opt-in only (`bin/docker-deploy.sh install --environment <env> --deps embedded`). The retired `15432` port must not appear in any document or script.
 

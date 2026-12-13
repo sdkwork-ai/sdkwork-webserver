@@ -55,7 +55,7 @@ bin/docker-deploy.sh install --environment <env> --host ssh://[user@]host[:port]
 | 宿主 Redis | `6379`（系统服务，无密码，`bind 0.0.0.0`） |
 | 空间目录 | `/opt/deploy`（模块克隆目标 `/opt/deploy/sdkwork-space`） |
 | Drive 缓存 | `/opt/deploy/drive`（`SDKWORK_DRIVE_WEBSITE_CACHE_ROOT`） |
-| 证书目录 | `/etc/sdkwork/certs/letsencrypt/<cert-name>/`（TLS 环境级） |
+| 证书目录 | `/etc/sdkwork/certs/<cert-name>/`（TLS 环境级） |
 
 外部依赖是**默认模式**（`DEPLOYMENT_SPEC.md` §6.1）；嵌入式 postgres/redis 容器仅作显式 opt-in（`bin/docker-deploy.sh install --environment <env> --deps embedded`）。旧的 `15432` 端口已退役，任何文档/脚本不得再引用。
 

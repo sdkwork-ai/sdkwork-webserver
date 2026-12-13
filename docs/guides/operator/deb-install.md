@@ -186,7 +186,7 @@ installed — it MUST NOT serve SDKWork public domains
 Certificates are issued by the certificate worker
 (`sdkwork-webserver-certificate-worker.service`). Issued and renewed material
 is exported atomically to the canonical ACME live layout
-(`/etc/sdkwork/certs/letsencrypt/<cert-name>/fullchain.pem` + `privkey.pem`),
+(`/etc/sdkwork/certs/<cert-name>/fullchain.pem` + `privkey.pem`),
 which is exactly the pair the edge reads. Before first issuance,
 `server.sdkwork.com` must resolve to this host and `:80` must be reachable
 from the Internet. The postinst seeds a bootstrap self-signed pair at the
@@ -204,7 +204,7 @@ sudo systemctl restart sdkwork-webserver-edge
 ```
 
 Certificates named differently are still exported under their own
-`/etc/sdkwork/certs/letsencrypt/<cert-name>/` directory; to serve one on the
+`/etc/sdkwork/certs/<cert-name>/` directory; to serve one on the
 edge, point the `ssl_certificate`/`ssl_certificate_key` lines of
 `/etc/sdkwork/webserver/nginx.production.conf` at that directory and rerun
 `validate-nginx` + restart the edge. (If `SDKWORK_CERTS_DIR` overrides the
