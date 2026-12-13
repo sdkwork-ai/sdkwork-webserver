@@ -283,7 +283,7 @@ are served by this container:
   `SDKWORK_MODULE_API_GATEWAY_UPSTREAM_PORT` (default 8080); module env files
   keep `SDKWORK_MODULE_API_GATEWAY_PORT=8080` aligned.
 - TLS: production product edge emits one 443 ssl block per brand domain from
-  `/etc/sdkwork/certs/letsencrypt/<domain>/` (W25). Missing inventories are
+  `/etc/sdkwork/certs/<domain>/` (W25). Missing inventories are
   bootstrapped self-signed at startup (ACME/operator material replaces them);
   override that root with `SDKWORK_WEBSERVER_CERTS_LETS_ENCRYPT_DIR`.
 
