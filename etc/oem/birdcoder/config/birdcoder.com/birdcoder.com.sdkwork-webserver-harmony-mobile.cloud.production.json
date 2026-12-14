@@ -1,0 +1,22 @@
+{
+  "environment": "production",
+  "deploymentProfile": "cloud",
+  "profileId": "cloud.production",
+  "runtimeTarget": "harmony-native",
+  "webserver": {
+    "apiBaseUrl": "https://server.sdkwork.com/app/v3/api",
+    "backendApiBaseUrl": "https://server.sdkwork.com/backend/v3/api"
+  },
+  "appbase": {
+    "appApiBaseUrl": "https://api.birdcoder.com",
+    "loginUrl": "https://api.birdcoder.com"
+  },
+  "metadata": {
+    "profileBinding": "runtime-configurable",
+    "applicationPublicHttpUrl": "https://birdcoder.com"
+  },
+  "SDKWORK_ACCESS_TOKEN": "eyJhbGciOiJub25lIiwia2lkIjoicHVibGljLWFwcC10b2tlbiIsInR5cCI6IkpXVCJ9.eyJhcHBfaWQiOiIzOTA5MDExNTA4MjU1ODI1OTQiLCJhdWQiOiIzOTA5MDExNTA4MjU1ODI1OTQiLCJkZXBsb3ltZW50X21vZGUiOiJzYWFzIiwiZGVwbG95bWVudF9wcm9maWxlIjoiY2xvdWQiLCJlbnZpcm9ubWVudCI6InByb2R1Y3Rpb24iLCJleHAiOjAsImlhdCI6MTc2NzIyNTYwMCwiaXNzIjoic2Rrd29yay1pYW0tcHVibGljIiwibG9naW5fc2NvcGUiOiJURU5BTlQiLCJvcmdhbml6YXRpb25faWQiOiIwIiwib3duZXJzaGlwX3Njb3BlIjoiVEVOQU5UIiwicGVybWlzc2lvbl9zY29wZSI6WyJpYW06c2VsZiJdLCJydW50aW1lX3RhcmdldCI6Imhhcm1vbnktbmF0aXZlIiwic2Vzc2lvbl9pZCI6ImJvb3RzdHJhcC1wdWJsaWMtMzkwOTAxMTUwODI1NTgyNTk0LWNsb3VkLnByb2R1Y3Rpb24iLCJ0ZW5hbnRfaWQiOiIxMDAwMDEiLCJ0b2tlbl9jbGFzcyI6ImFwcGxpY2F0aW9uIiwidG9rZW5fdHlwZSI6ImFjY2VzcyIsInRva2VuX3ZlcnNpb24iOjEsInVzZXJfaWQiOiIwIn0.public",
+  "SDKWORK_OEM": "birdcoder",
+  "SDKWORK_OEM_BINDING_SHA256": "755f1482a17e0d4a4be9ee5b53a1390d7c592624e97c8977cbe64d2e1aaea3a2",
+  "SDKWORK_BRAND_NAME": "BirdCoder"
+}

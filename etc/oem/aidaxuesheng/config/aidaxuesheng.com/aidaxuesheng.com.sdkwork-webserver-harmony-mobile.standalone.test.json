@@ -1,0 +1,22 @@
+{
+  "environment": "test",
+  "deploymentProfile": "standalone",
+  "profileId": "standalone.test",
+  "runtimeTarget": "harmony-native",
+  "webserver": {
+    "apiBaseUrl": "http://server-test.sdkwork.com:8888/app/v3/api",
+    "backendApiBaseUrl": "http://server-test.sdkwork.com:8888/backend/v3/api"
+  },
+  "appbase": {
+    "appApiBaseUrl": "http://server-test.sdkwork.com:8888",
+    "loginUrl": "http://server-test.sdkwork.com:8888"
+  },
+  "metadata": {
+    "profileBinding": "runtime-configurable",
+    "applicationPublicHttpUrl": "http://server-test.sdkwork.com:8888"
+  },
+  "SDKWORK_ACCESS_TOKEN": "eyJhbGciOiJub25lIiwia2lkIjoicHVibGljLWFwcC10b2tlbiIsInR5cCI6IkpXVCJ9.eyJhcHBfaWQiOiIzOTA5MDkxMTk2MDQ3MjM3MTIiLCJhdWQiOiIzOTA5MDkxMTk2MDQ3MjM3MTIiLCJkZXBsb3ltZW50X21vZGUiOiJwcml2YXRlIiwiZGVwbG95bWVudF9wcm9maWxlIjoic3RhbmRhbG9uZSIsImVudmlyb25tZW50IjoidGVzdCIsImV4cCI6MCwiaWF0IjoxNzY3MjI1NjAwLCJpc3MiOiJzZGt3b3JrLWlhbS1wdWJsaWMiLCJsb2dpbl9zY29wZSI6IlRFTkFOVCIsIm9yZ2FuaXphdGlvbl9pZCI6IjAiLCJvd25lcnNoaXBfc2NvcGUiOiJURU5BTlQiLCJwZXJtaXNzaW9uX3Njb3BlIjpbImlhbTpzZWxmIl0sInJ1bnRpbWVfdGFyZ2V0IjoiaGFybW9ueS1uYXRpdmUiLCJzZXNzaW9uX2lkIjoiYm9vdHN0cmFwLXB1YmxpYy0zOTA5MDkxMTk2MDQ3MjM3MTItc3RhbmRhbG9uZS50ZXN0IiwidGVuYW50X2lkIjoiMTAwMDAxIiwidG9rZW5fY2xhc3MiOiJhcHBsaWNhdGlvbiIsInRva2VuX3R5cGUiOiJhY2Nlc3MiLCJ0b2tlbl92ZXJzaW9uIjoxLCJ1c2VyX2lkIjoiMCJ9.public",
+  "SDKWORK_OEM": "aidaxuesheng",
+  "SDKWORK_OEM_BINDING_SHA256": "5127bfb7b578139d3707e88cccf507bd7718b93c35608cb4c74f43e00d318b0e",
+  "SDKWORK_BRAND_NAME": "爱大学生"
+}
