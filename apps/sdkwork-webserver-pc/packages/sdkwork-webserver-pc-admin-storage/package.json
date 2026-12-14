@@ -19,7 +19,6 @@
     "sdkwork-drive-pc-admin-storage-providers": "workspace:*",
     "sdkwork-drive-pc-commons": "workspace:*",
     "sdkwork-drive-pc-core": "workspace:*",
-    "react": "catalog:",
     "react-router-dom": "catalog:"
   },
   "sdkwork": {
@@ -28,5 +27,8 @@
     "capability": "storage",
     "surface": "backend-admin",
     "managedBy": "tools/materialize_webserver_pc.mjs"
+  },
+  "peerDependencies": {
+    "react": "catalog:"
   }
 }

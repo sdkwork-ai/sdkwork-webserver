@@ -82,11 +82,12 @@ packages:
   - "../sdkwork-skills/apps/sdkwork-skills-pc/packages/sdkwork-skills-pc-core"
   - "../sdkwork-skills/sdks/sdkwork-skills-app-sdk/sdkwork-skills-app-sdk-typescript"
   - "../sdkwork-skills/sdks/sdkwork-skills-backend-sdk/sdkwork-skills-backend-sdk-typescript"
+  - "../sdkwork-agents/apps/sdkwork-agents-pc/packages/sdkwork-agents-pc-agent-selector"
 
 catalog:
   "@tailwindcss/vite": ^4.3.3
-  react: ^19.2.8
-  react-dom: ^19.2.8
+  react: ^19.3.1
+  react-dom: ^19.3.1
   react-hook-form: ^7.85.0
   react-i18next: ^17.0.11
   i18next: ^26.3.6

@@ -15,8 +15,7 @@
     "@sdkwork/deployments-pc-admin-core": "workspace:*",
     "@sdkwork/deployments-pc-commons": "workspace:*",
     "@sdkwork/sdk-common": "workspace:*",
-    "@sdkwork/webserver-pc-commons": "workspace:*",
-    "react": "catalog:"
+    "@sdkwork/webserver-pc-commons": "workspace:*"
   },
   "sdkwork": {
     "applicationCode": "webserver",
@@ -24,5 +23,8 @@
     "capability": "app-templates",
     "surface": "backend-admin",
     "managedBy": "tools/materialize_webserver_pc.mjs"
+  },
+  "peerDependencies": {
+    "react": "catalog:"
   }
 }

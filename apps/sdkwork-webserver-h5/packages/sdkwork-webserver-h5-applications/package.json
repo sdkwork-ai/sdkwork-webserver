@@ -13,7 +13,9 @@
   },
   "dependencies": {
     "@sdkwork/webserver-h5-commons": "workspace:*",
-    "@sdkwork/webserver-h5-core": "workspace:*",
+    "@sdkwork/webserver-h5-core": "workspace:*"
+  },
+  "peerDependencies": {
     "react": "catalog:"
   }
 }

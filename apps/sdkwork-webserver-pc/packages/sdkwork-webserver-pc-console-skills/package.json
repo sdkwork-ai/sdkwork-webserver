@@ -15,7 +15,6 @@
     "@sdkwork/sdk-common": "workspace:*",
     "@sdkwork/skills-pc-console-skills": "workspace:*",
     "@sdkwork/skills-pc-core": "workspace:*",
-    "react": "catalog:",
     "react-router-dom": "^7.18.4"
   },
   "sdkwork": {
@@ -24,5 +23,8 @@
     "capability": "skills",
     "surface": "app-console",
     "managedBy": "tools/materialize_webserver_pc.mjs"
+  },
+  "peerDependencies": {
+    "react": "catalog:"
   }
 }

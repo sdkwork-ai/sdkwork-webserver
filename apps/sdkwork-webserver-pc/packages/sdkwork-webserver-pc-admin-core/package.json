@@ -40,8 +40,7 @@
     "@sdkwork/drive-app-sdk": "workspace:*",
     "@sdkwork/webserver-backend-sdk": "workspace:*",
     "@sdkwork/webserver-pc-commons": "workspace:*",
-    "@sdkwork/sdk-common": "workspace:*",
-    "react": "catalog:"
+    "@sdkwork/sdk-common": "workspace:*"
   },
   "sdkwork": {
     "applicationCode": "webserver",
@@ -49,5 +48,8 @@
     "capability": "admin-core",
     "surface": "backend-admin",
     "managedBy": "tools/materialize_webserver_pc.mjs"
+  },
+  "peerDependencies": {
+    "react": "catalog:"
   }
 }

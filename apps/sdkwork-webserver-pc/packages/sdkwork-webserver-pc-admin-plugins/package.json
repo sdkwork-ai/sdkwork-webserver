@@ -16,7 +16,6 @@
     "@sdkwork/webserver-pc-admin-core": "workspace:*",
     "@sdkwork/webserver-pc-commons": "workspace:*",
     "@sdkwork/webserver-pc-console-plugins": "workspace:*",
-    "react": "catalog:",
     "react-router-dom": "^7.18.4"
   },
   "sdkwork": {
@@ -25,5 +24,8 @@
     "capability": "plugins",
     "surface": "backend-admin",
     "managedBy": "tools/materialize_webserver_pc.mjs"
+  },
+  "peerDependencies": {
+    "react": "catalog:"
   }
 }

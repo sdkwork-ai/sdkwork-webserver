@@ -12,13 +12,15 @@
     }
   },
   "dependencies": {
-    "lucide-react": "catalog:",
-    "react": "catalog:"
+    "lucide-react": "catalog:"
   },
   "sdkwork": {
     "applicationCode": "webserver",
     "architecture": "pc-react",
     "capability": "portal",
     "surface": "app"
+  },
+  "peerDependencies": {
+    "react": "catalog:"
   }
 }

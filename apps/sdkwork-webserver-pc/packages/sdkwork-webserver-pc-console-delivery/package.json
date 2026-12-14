@@ -17,8 +17,7 @@
     "@sdkwork/deployments-pc-console-delivery": "workspace:*",
     "@sdkwork/deployments-pc-console-publishing": "workspace:*",
     "@sdkwork/sdk-common": "workspace:*",
-    "@sdkwork/webserver-pc-commons": "workspace:*",
-    "react": "catalog:"
+    "@sdkwork/webserver-pc-commons": "workspace:*"
   },
   "sdkwork": {
     "applicationCode": "webserver",
@@ -26,5 +25,8 @@
     "capability": "delivery",
     "surface": "app-console",
     "managedBy": "tools/materialize_webserver_pc.mjs"
+  },
+  "peerDependencies": {
+    "react": "catalog:"
   }
 }

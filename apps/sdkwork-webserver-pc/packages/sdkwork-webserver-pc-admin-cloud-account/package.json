@@ -13,8 +13,7 @@
   },
   "dependencies": {
     "@sdkwork/webserver-pc-commons": "workspace:*",
-    "@sdkwork/webserver-pc-console-cloud-account": "workspace:*",
-    "react": "catalog:"
+    "@sdkwork/webserver-pc-console-cloud-account": "workspace:*"
   },
   "sdkwork": {
     "applicationCode": "webserver",
@@ -22,5 +21,8 @@
     "capability": "cloud-account",
     "surface": "backend-admin",
     "managedBy": "tools/materialize_webserver_pc.mjs"
+  },
+  "peerDependencies": {
+    "react": "catalog:"
   }
 }

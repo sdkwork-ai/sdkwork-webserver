@@ -12,8 +12,7 @@
     }
   },
   "dependencies": {
-    "@sdkwork/webserver-pc-commons": "workspace:*",
-    "react": "catalog:"
+    "@sdkwork/webserver-pc-commons": "workspace:*"
   },
   "sdkwork": {
     "applicationCode": "webserver",
@@ -21,5 +20,8 @@
     "capability": "admin-shell",
     "surface": "backend-admin",
     "managedBy": "tools/materialize_webserver_pc.mjs"
+  },
+  "peerDependencies": {
+    "react": "catalog:"
   }
 }

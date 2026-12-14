@@ -13,10 +13,10 @@
   },
   "dependencies": {
     "clsx": "catalog:",
-    "react": "catalog:",
     "tailwind-merge": "catalog:"
   },
   "peerDependencies": {
-    "react-dom": "catalog:"
+    "react-dom": "catalog:",
+    "react": "catalog:"
   }
 }

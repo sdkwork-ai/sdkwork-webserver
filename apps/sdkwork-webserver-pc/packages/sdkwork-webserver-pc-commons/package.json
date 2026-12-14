@@ -17,7 +17,6 @@
     "fflate": "^0.8.2",
     "ignore": "^7.0.6",
     "lucide-react": "catalog:",
-    "react": "catalog:",
     "react-router-dom": "^7.18.4"
   },
   "sdkwork": {
@@ -26,5 +25,8 @@
     "capability": "shared-ui",
     "surface": "pc",
     "managedBy": "tools/materialize_webserver_pc.mjs"
+  },
+  "peerDependencies": {
+    "react": "catalog:"
   }
 }

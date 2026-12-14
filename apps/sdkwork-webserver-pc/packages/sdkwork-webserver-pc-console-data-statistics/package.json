@@ -16,8 +16,7 @@
     "@sdkwork/ui-pc-react": "workspace:*",
     "@sdkwork/webserver-pc-admin-core": "workspace:*",
     "@sdkwork/webserver-pc-commons": "workspace:*",
-    "lucide-react": "catalog:",
-    "react": "catalog:"
+    "lucide-react": "catalog:"
   },
   "sdkwork": {
     "applicationCode": "webserver",
@@ -25,5 +24,8 @@
     "capability": "data-statistics",
     "surface": "app-console",
     "managedBy": "tools/materialize_webserver_pc.mjs"
+  },
+  "peerDependencies": {
+    "react": "catalog:"
   }
 }

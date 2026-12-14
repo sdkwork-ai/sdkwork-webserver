@@ -43,8 +43,7 @@
     "@sdkwork/iam-backend-sdk": "workspace:*",
     "@sdkwork/iam-sdk-adapter": "workspace:*",
     "@sdkwork/iam-service": "workspace:*",
-    "@sdkwork/sdk-common": "workspace:*",
-    "react": "catalog:"
+    "@sdkwork/sdk-common": "workspace:*"
   },
   "sdkwork": {
     "applicationCode": "webserver",
@@ -52,5 +51,8 @@
     "capability": "console-core",
     "surface": "app-console",
     "managedBy": "tools/materialize_webserver_pc.mjs"
+  },
+  "peerDependencies": {
+    "react": "catalog:"
   }
 }

@@ -15,8 +15,7 @@
     "@sdkwork/iam-contracts": "workspace:*",
     "@sdkwork/iam-pc-console-cloud-account": "workspace:*",
     "@sdkwork/iam-service": "workspace:*",
-    "@sdkwork/webserver-pc-console-core": "workspace:*",
-    "react": "catalog:"
+    "@sdkwork/webserver-pc-console-core": "workspace:*"
   },
   "sdkwork": {
     "applicationCode": "webserver",
@@ -24,5 +23,8 @@
     "capability": "cloud-account",
     "surface": "app-console",
     "managedBy": "tools/materialize_webserver_pc.mjs"
+  },
+  "peerDependencies": {
+    "react": "catalog:"
   }
 }
