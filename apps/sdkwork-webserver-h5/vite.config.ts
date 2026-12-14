@@ -108,6 +108,8 @@ export default defineConfig(({ command, mode }) => {
   return {
     cacheDir: path.resolve(APP_ROOT, "node_modules/.vite", VITE_CACHE_SURFACE_ID),
     resolve: {
+      // React must resolve to one instance: a second copy makes every hook in it read a null dispatcher.
+      dedupe: ['react', 'react-dom'],
       // Generated SDK workspaces keep authored `.ts` sources next to stale
       // compiled `.js` from earlier generations; Vite's default `.js`-first
       // order would load the old SDK surface while `tsc` resolves `.ts`.
