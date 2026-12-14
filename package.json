@@ -18,7 +18,9 @@
     "overrides": {
       "brace-expansion": "5.0.8",
       "vitepress>vite": "6.4.3",
-      "@sdkwork/sdk-common": "workspace:*"
+      "@sdkwork/sdk-common": "workspace:*",
+      "react": "19.3.1",
+      "react-dom": "19.3.1"
     },
     "peerDependencyRules": {
       "allowedVersions": {
