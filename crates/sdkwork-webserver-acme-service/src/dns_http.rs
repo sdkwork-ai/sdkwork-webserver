@@ -327,13 +327,14 @@ impl DnsApiClient {
         let request = json_request(DnsProviderKind::HttpRequest, Method::GET, url, None)?;
         let response = self.send(request).await?;
         let status = response.status.as_u16();
-        let body = String::from_utf8(response.body.to_vec()).map_err(|error| {
-            AcmeServiceError::provider(format!(
-                "response body of {} bytes is not UTF-8 text: {error}",
-                response.body.len()
-            ))
-        })?;
-        Ok((status, body))
+        Ok((status, String::from_utf8_lossy(&response.body).into_owned()))
+    }
+
+    /// Byte-exact, bounded HTTP GET for platform ownership file checks.
+    pub async fn get_bytes(&self, url: &str) -> AcmeServiceResult<(u16, Vec<u8>)> {
+        let request = json_request(DnsProviderKind::HttpRequest, Method::GET, url, None)?;
+        let response = self.send(request).await?;
+        Ok((response.status.as_u16(), response.body.to_vec()))
     }
 
     /// Builds the connector with an explicit rustls crypto provider.
@@ -508,6 +509,12 @@ async fn bounded_response(response: Response<Incoming>) -> AcmeServiceResult<Dns
         status,
         body: Bytes::from(bytes),
     })
+}
+
+#[cfg(test)]
+mod ownership_note {
+    // Ownership checks are separate from the WeChat upload. The edge must serve
+    // each file only to its bound DNS owner. Platform approval stays external.
 }
 
 #[cfg(test)]
