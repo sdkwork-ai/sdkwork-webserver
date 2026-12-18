@@ -164,6 +164,7 @@ jobs:
                     "SDKWORK_DRIVE_REF": "${{ vars.SDKWORK_DRIVE_REF }}",
                     "SDKWORK_MCP_REF": "${{ vars.SDKWORK_MCP_REF }}",
                     "SDKWORK_SKILLS_REF": "${{ vars.SDKWORK_SKILLS_REF }}",
+                    "SDKWORK_AGENTS_REF": "${{ vars.SDKWORK_AGENTS_REF }}",
                     "SDKWORK_ORDER_REF": "${{ vars.SDKWORK_ORDER_REF }}",
                     "SDKWORK_SANDBOX_REF": "${{ vars.SDKWORK_SANDBOX_REF }}",
                     "SDKWORK_CLOUDROUTER_REF": "${{ vars.SDKWORK_CLOUDROUTER_REF }}",
