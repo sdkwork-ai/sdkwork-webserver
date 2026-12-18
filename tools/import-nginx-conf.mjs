@@ -26,6 +26,11 @@ import { fileURLToPath } from 'node:url';
 import { parseTomlSubset } from '../../sdkwork-specs/tools/webserver/toml.mjs';
 import { validateWebserverToml } from '../../sdkwork-specs/tools/webserver/validate.mjs';
 import { retiredNginxActivationBlock } from '../../sdkwork-specs/tools/webserver/retired-nginx.mjs';
+import {
+  SDKWORK_CERT_ROOT,
+  isCanonicalCertPath,
+  isCoverageKey,
+} from '../../sdkwork-specs/tools/webserver/cert-paths.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -662,6 +667,31 @@ function certFingerprint(cert) {
   return `${cert.certFile || ''}|${cert.certKeyFile || ''}|${cert.chainFile || ''}`;
 }
 
+const CERT_FILE_FIELDS = ['certFile', 'certKeyFile', 'chainFile'];
+
+/**
+ * Coverage key of a certificate reference (CERTIFICATE_SPEC.md sections 3.2
+ * and 4.2): a `[http.certificates.<name>]` table is named after the inventory
+ * directory its files live in. A certbot `live/<name>` directory is read as
+ * the same kind of name; any other path has no derivable key.
+ */
+function coverageKeyOfCert(cert) {
+  for (const field of CERT_FILE_FIELDS) {
+    const value = cert[field];
+    if (typeof value !== 'string') continue;
+    let key = null;
+    if (value.startsWith('certs://')) {
+      key = value.slice('certs://'.length).split('/')[0];
+    } else if (isCanonicalCertPath(value)) {
+      key = value.slice(SDKWORK_CERT_ROOT.length + 1).split('/')[0];
+    } else {
+      key = /^\/etc\/letsencrypt\/live\/([^/]+)\//u.exec(value)?.[1] ?? null;
+    }
+    if (isCoverageKey(key)) return key;
+  }
+  return null;
+}
+
 /** Strip one layer of nginx quoting from a map key or value token. */
 function unquoteMapToken(token) {
   const trimmed = String(token ?? '').trim();
@@ -724,6 +754,7 @@ function buildDraft(mapped) {
       'proxySetHeader values with supported $vars execute on the Rust data plane after materialize.',
       '^~ locations materialize as pathType prefix-exclusive; ~ / ~* as regex / regex-ignore-case; rewrite last|break|redirect|permanent executes with bounded internal redirects.',
       'allow/deny, limit_req(+limit_req_zone), and auth_basic(+auth_basic_user_file) map into typed TOML; include stays preserve-only (manual resolution).',
+      'ssl_certificate/ssl_certificate_key under /etc/sdkwork/certs/<coverage-key>/ (or certs://) become [http.certificates."<coverage-key>"] named by that directory (CERTIFICATE_SPEC section 4.2); any other certificate path is named imported-cert-N and must move into the canonical inventory before activation.',
       'Directives whose typed TOML equivalent is itself accepted-but-unenforced are reported under `accepted`, never rendered as if enforced (server_toml.rs UNENFORCED_BEHAVIOR_TOML_KEYS).',
     ],
   };
@@ -776,24 +807,51 @@ function buildDraft(mapped) {
     return location;
   };
 
-  const ensureCertId = (partial) => {
+  /** Fold `partial` into certificate `id`; a field already set to another file refuses the merge. */
+  const mergeIntoCert = (id, partial) => {
+    const existing = draft.http.certificates[id];
+    const clashes = CERT_FILE_FIELDS.some(
+      (field) => existing[field] !== undefined && partial[field] !== undefined
+        && existing[field] !== partial[field],
+    );
+    if (clashes) return false;
+    certByFingerprint.delete(certFingerprint(existing));
+    Object.assign(existing, partial);
+    certByFingerprint.set(certFingerprint(existing), id);
+    return true;
+  };
+
+  /**
+   * Resolve one `ssl_*` file reference to its certificate table. `preferredId`
+   * is the server's current certificate, so a key/cert pair declared in either
+   * nginx order lands in one table.
+   */
+  const ensureCertId = (partial, preferredId = null) => {
     const fp = certFingerprint(partial);
     if (certByFingerprint.has(fp) && fp !== '||') {
       return certByFingerprint.get(fp);
     }
-    // Prefer merging onto an existing incomplete cert with matching path.
-    for (const [existingFp, id] of certByFingerprint) {
+    const coverageKey = coverageKeyOfCert(partial);
+    // One coverage key is one certificate and a repeated file path is the same
+    // reference; either merges onto an existing table. A shared key that names
+    // a different file for the same field is a second certificate and stays apart.
+    const candidates = new Set();
+    if (preferredId !== null) candidates.add(preferredId);
+    for (const id of certByFingerprint.values()) candidates.add(id);
+    for (const id of candidates) {
       const existing = draft.http.certificates[id];
-      if (partial.certFile && existing.certFile === partial.certFile) {
-        Object.assign(existing, partial);
-        const nextFp = certFingerprint(existing);
-        certByFingerprint.delete(existingFp);
-        certByFingerprint.set(nextFp, id);
-        return id;
-      }
+      if (!existing) continue;
+      const sharesFile = CERT_FILE_FIELDS.some(
+        (field) => partial[field] !== undefined && existing[field] === partial[field],
+      );
+      const sharesKey = coverageKey !== null && coverageKeyOfCert(existing) === coverageKey;
+      if ((sharesFile || sharesKey) && mergeIntoCert(id, partial)) return id;
     }
-    const id = Object.keys(draft.http.certificates).length === 0 && partial.certFile
-      ? 'sdkwork'
+    // The table name is the coverage key so the directory reference validates
+    // (CERTIFICATE_SPEC.md section 4.2); a path outside every known layout has
+    // no key to name it after.
+    const id = coverageKey !== null && !(coverageKey in draft.http.certificates)
+      ? coverageKey
       : `imported-cert-${++certCounter}`;
     draft.http.certificates[id] = { ...partial };
     certByFingerprint.set(certFingerprint(draft.http.certificates[id]), id);
@@ -859,21 +917,17 @@ function buildDraft(mapped) {
     ) {
       const server = ensureServer(item);
       server.tls = server.tls || {};
+      const currentCert = () => (server.tls.cert ? draft.http.certificates[server.tls.cert] : null);
       if (item.name === 'ssl_certificate') {
-        const id = ensureCertId({ certFile: args[0] });
-        server.tls.cert = id;
+        // A key declared before its certificate already owns the server's table.
+        const current = currentCert();
+        server.tls.cert = ensureCertId(
+          { ...(current && !current.certFile ? current : {}), certFile: args[0] },
+        );
       } else if (item.name === 'ssl_certificate_key') {
-        if (server.tls.cert && draft.http.certificates[server.tls.cert]) {
-          draft.http.certificates[server.tls.cert].certKeyFile = args[0];
-        } else {
-          server.tls.cert = ensureCertId({ certKeyFile: args[0] });
-        }
+        server.tls.cert = ensureCertId({ ...currentCert(), certKeyFile: args[0] });
       } else if (item.name === 'ssl_trusted_certificate') {
-        if (server.tls.cert && draft.http.certificates[server.tls.cert]) {
-          draft.http.certificates[server.tls.cert].chainFile = args[0];
-        } else {
-          server.tls.cert = ensureCertId({ chainFile: args[0] });
-        }
+        server.tls.cert = ensureCertId({ ...currentCert(), chainFile: args[0] });
       } else if (item.name === 'ssl_protocols') {
         server.tls.protocols = args;
       } else if (item.name === 'ssl_prefer_server_ciphers') {
@@ -1040,7 +1094,8 @@ function emitToml(draft, options = {}) {
 
   for (const [certId, cert] of Object.entries(http.certificates || {})) {
     lines.push('');
-    lines.push(`[http.certificates.${certId}]`);
+    // A coverage key contains dots, so it is emitted as a quoted table key.
+    lines.push(`[http.certificates.${/^[A-Za-z0-9_-]+$/u.test(certId) ? certId : tomlQuote(certId)}]`);
     if (cert.certFile) lines.push(`certFile = ${tomlQuote(cert.certFile)}`);
     if (cert.certKeyFile) lines.push(`certKeyFile = ${tomlQuote(cert.certKeyFile)}`);
     if (cert.chainFile) lines.push(`chainFile = ${tomlQuote(cert.chainFile)}`);

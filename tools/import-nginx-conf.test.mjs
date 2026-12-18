@@ -174,6 +174,78 @@ test('emitToml from product standalone conf validates as typed server.toml', () 
   assert.equal(result.errors.length, 0, JSON.stringify(result.errors, null, 2));
 });
 
+test('certificate tables are named by their coverage key', () => {
+  const source = fs.readFileSync(STANDALONE_CONF, 'utf8');
+  const draft = buildDraft(classify(scanDirectives(source)).mapped);
+  const certificates = draft.http.certificates;
+  assert.ok(Object.keys(certificates).includes('sdkwork.com'));
+  assert.ok(Object.keys(certificates).includes('birdcoder.com'));
+  for (const [name, cert] of Object.entries(certificates)) {
+    // CERTIFICATE_SPEC section 4.2: the table name equals the inventory directory.
+    assert.match(name, /^[a-z0-9.-]+$/u);
+    assert.equal(path.posix.dirname(cert.certFile), `/etc/sdkwork/certs/${name}`);
+    assert.equal(path.posix.dirname(cert.certKeyFile), `/etc/sdkwork/certs/${name}`);
+  }
+  // The key is dotted, so it must be emitted as a quoted table key or TOML
+  // would nest it three levels deep.
+  const toml = emitToml(draft, { id: 'webserver' });
+  assert.match(toml, /\[http\.certificates\."sdkwork\.com"\]/u);
+  const doc = parseTomlSubset(toml);
+  assert.ok(doc.http.certificates['sdkwork.com']);
+  assert.equal(doc.http.server[0].tls.cert, 'sdkwork.com');
+});
+
+test('a key declared before its certificate lands in one table', () => {
+  const source = `
+http {
+  server {
+    listen 443 ssl;
+    server_name shop.example.com;
+    ssl_certificate_key /etc/sdkwork/certs/shop.example.com/privkey.pem;
+    ssl_certificate /etc/sdkwork/certs/shop.example.com/fullchain.pem;
+    ssl_trusted_certificate /etc/sdkwork/certs/shop.example.com/chain.pem;
+  }
+  server {
+    listen 443 ssl;
+    server_name api.example.com;
+    ssl_certificate /etc/sdkwork/certs/api.example.com/fullchain.pem;
+    ssl_certificate_key /etc/sdkwork/certs/api.example.com/privkey.pem;
+  }
+}
+`;
+  const draft = buildDraft(classify(scanDirectives(source)).mapped);
+  assert.deepEqual(Object.keys(draft.http.certificates), ['shop.example.com', 'api.example.com']);
+  assert.deepEqual(draft.http.certificates['shop.example.com'], {
+    certKeyFile: '/etc/sdkwork/certs/shop.example.com/privkey.pem',
+    certFile: '/etc/sdkwork/certs/shop.example.com/fullchain.pem',
+    chainFile: '/etc/sdkwork/certs/shop.example.com/chain.pem',
+  });
+  assert.equal(draft.http.server[0].tls.cert, 'shop.example.com');
+  const result = validateEmittedToml(emitToml(draft, { id: 'key-first' }));
+  assert.equal(result.errors.length, 0, JSON.stringify(result.errors, null, 2));
+});
+
+test('a certificate outside the canonical inventory gets a placeholder name', () => {
+  const source = `
+http {
+  server {
+    listen 443 ssl;
+    server_name legacy.example.com;
+    ssl_certificate /etc/letsencrypt/live/legacy.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/legacy.example.com/privkey.pem;
+  }
+  server {
+    listen 443 ssl;
+    server_name other.example.com;
+    ssl_certificate /srv/tls/other/fullchain.pem;
+    ssl_certificate_key /srv/tls/other/privkey.pem;
+  }
+}
+`;
+  const draft = buildDraft(classify(scanDirectives(source)).mapped);
+  assert.deepEqual(Object.keys(draft.http.certificates), ['legacy.example.com', 'imported-cert-1']);
+});
+
 test('data-block bodies are data, not directives (types/charset_map/map)', () => {
   const source = `
 http {
