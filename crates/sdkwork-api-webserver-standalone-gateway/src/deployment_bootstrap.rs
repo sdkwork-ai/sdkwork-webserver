@@ -705,6 +705,7 @@ async fn reconcile_installation(
         application_type: Some(ensure.app_type),
         primary_domain: Some(ensure.primary_domain),
         access_permissions: permissions,
+        access_permission_groups: ensure.access_permission_groups,
         runtime_config: serde_json::json!({}),
         deploy_application_id: Some(anchor.to_owned()),
         ownership_scope: Some("TENANT".to_owned()),

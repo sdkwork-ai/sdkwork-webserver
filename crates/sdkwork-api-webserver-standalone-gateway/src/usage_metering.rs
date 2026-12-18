@@ -427,6 +427,10 @@ impl UsageIngestChannel for EmbeddedUsageIngestChannel {
                 binding_uuid: window.binding_uuid.clone(),
                 status_class: (!window.status_class.is_empty())
                     .then_some(window.status_class.clone()),
+                // Origin fact: this node served the request itself, so no CDN
+                // provider pull is attributed.
+                cdn_provider: None,
+                provider_account_id: None,
             };
             events.push(UsageEventIngestItem {
                 tenant_id: window.tenant_id,
@@ -539,6 +543,10 @@ impl UsageIngestChannel for HttpUsageIngestChannel {
                 binding_uuid: window.binding_uuid.clone(),
                 status_class: (!window.status_class.is_empty())
                     .then_some(window.status_class.clone()),
+                // Origin fact: this node served the request itself, so no CDN
+                // provider pull is attributed.
+                cdn_provider: None,
+                provider_account_id: None,
             };
             events.push(UsageEventIngestItem {
                 tenant_id: window.tenant_id,
