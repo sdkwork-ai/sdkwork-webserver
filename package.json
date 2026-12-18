@@ -3,7 +3,7 @@
   "private": true,
   "license": "AGPL-3.0-or-later",
   "type": "module",
-  "packageManager": "pnpm@10.33.0",
+  "packageManager": "pnpm@12.29.0",
   "dependencies": {
     "@sdkwork/app-topology": "workspace:*",
     "@sdkwork/iam-application-bootstrap": "workspace:*",
@@ -13,22 +13,6 @@
     "sigstore": "5.0.0",
     "tar": "7.5.22",
     "yaml": "^2.9.1"
-  },
-  "pnpm": {
-    "overrides": {
-      "brace-expansion": "5.0.8",
-      "vitepress>vite": "6.4.3",
-      "@sdkwork/sdk-common": "workspace:*",
-      "react": "19.3.1",
-      "react-dom": "19.3.1"
-    },
-    "peerDependencyRules": {
-      "allowedVersions": {
-        "@docsearch/react>@types/react": "19",
-        "@docsearch/react>react": "19",
-        "@docsearch/react>react-dom": "19"
-      }
-    }
   },
   "scripts": {
     "dev": "pnpm dev:standalone",

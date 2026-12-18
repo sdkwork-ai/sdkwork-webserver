@@ -5157,6 +5157,7 @@ name = "sdkwork-deploy-service-host"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "axum",
  "hickory-resolver 0.25.2",
  "rustls-pki-types",
  "sdkwork-database-id",
@@ -6311,7 +6312,6 @@ dependencies = [
  "async-trait",
  "axum",
  "base64 0.22.1",
- "hex",
  "sdkwork-featured-contract",
  "sdkwork-intelligence-skills-service",
  "sdkwork-routes-skills-common",
@@ -6319,9 +6319,6 @@ dependencies = [
  "sdkwork-web-core",
  "serde",
  "serde_json",
- "serde_yaml",
- "sha2 0.10.9",
- "thiserror 1.0.69",
  "tokio",
  "zip 2.6.1",
 ]
@@ -6337,6 +6334,7 @@ dependencies = [
  "sdkwork-web-core",
  "serde",
  "serde_json",
+ "tokio",
 ]
 
 [[package]]
@@ -6344,6 +6342,8 @@ name = "sdkwork-routes-skills-common"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
+ "hex",
  "sdkwork-featured-contract",
  "sdkwork-intelligence-skills-service",
  "sdkwork-skills-contract",
@@ -6351,6 +6351,10 @@ dependencies = [
  "sdkwork-web-core",
  "serde",
  "serde_json",
+ "serde_yaml",
+ "sha2 0.10.9",
+ "thiserror 1.0.69",
+ "zip 2.6.1",
 ]
 
 [[package]]
@@ -6559,6 +6563,7 @@ dependencies = [
  "tokio",
  "tower-http 0.7.1",
  "tracing",
+ "tracing-appender",
  "tracing-subscriber",
 ]
 
@@ -7597,6 +7602,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
+name = "symlink"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a7973cce6668464ea31f176d85b13c7ab3bba2cb3b77a2ed26abd7801688010a"
+
+[[package]]
 name = "syn"
 version = "2.0.119"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7992,6 +8003,19 @@ dependencies = [
  "pin-project-lite",
  "tracing-attributes",
  "tracing-core",
+]
+
+[[package]]
+name = "tracing-appender"
+version = "0.2.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "56e3fe0775abb70cbc66b077673efaa6dcaaf562728ff553d61e82537737a554"
+dependencies = [
+ "crossbeam-channel",
+ "symlink",
+ "thiserror 2.0.21",
+ "time",
+ "tracing-subscriber",
 ]
 
 [[package]]

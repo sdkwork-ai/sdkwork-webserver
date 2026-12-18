@@ -274,18 +274,20 @@ impl SharedDatabaseMetricsSummaryReadPort {
         &self,
         metric: &'static str,
         sql: &'static str,
+        platform_sql: &'static str,
         tenant: TenantFilter,
         windows: &MetricsWindowRequest,
     ) -> WebServiceResult<MetricsMetricTotals> {
-        let query = sqlx::query(sql)
+        let query = sqlx::query(if tenant.is_platform() { platform_sql } else { sql })
             // Bind order matches the `$n` numbering of every entity query: the
             // three lower bounds ascending, then the tenant filter.
             .bind(&windows.current_month_from)
             .bind(&windows.last_seven_days_from)
             .bind(&windows.as_of);
         let query = match tenant {
-            TenantFilter::Text(tenant) => query.bind(tenant),
-            TenantFilter::Id(tenant) => query.bind(tenant),
+            TenantFilter::Text(Some(tenant)) => query.bind(tenant),
+            TenantFilter::Id(Some(tenant)) => query.bind(tenant),
+            TenantFilter::Text(None) | TenantFilter::Id(None) => query,
         };
         let row = query
             .fetch_one(&self.pool)
@@ -332,18 +334,20 @@ impl SharedDatabaseMetricsSummaryReadPort {
         &self,
         metric: &'static str,
         sql: &'static str,
+        platform_sql: &'static str,
         tenant: TenantFilter,
         window: &MetricsSeriesWindow,
     ) -> WebServiceResult<MetricsSeries> {
-        let query = sqlx::query(sql)
+        let query = sqlx::query(if tenant.is_platform() { platform_sql } else { sql })
             // `$1` inclusive, `$2` exclusive, `$3` the tenant filter — the same
             // shape every series query shares, so the three cannot drift into
             // numbering their placeholders differently.
             .bind(&window.date_from)
             .bind(&window.date_to);
         let query = match tenant {
-            TenantFilter::Text(tenant) => query.bind(tenant),
-            TenantFilter::Id(tenant) => query.bind(tenant),
+            TenantFilter::Text(Some(tenant)) => query.bind(tenant),
+            TenantFilter::Id(Some(tenant)) => query.bind(tenant),
+            TenantFilter::Text(None) | TenantFilter::Id(None) => query,
         };
         let rows = query
             .fetch_all(&self.pool)
@@ -386,7 +390,11 @@ impl SharedDatabaseMetricsSummaryReadPort {
         tenant: TenantFilter,
         windows: &MetricsWindowRequest,
     ) -> WebServiceResult<Vec<MetricsMetricTotals>> {
-        let query = sqlx::query(STORAGE_WINDOW_TOTALS_SQL)
+        let query = sqlx::query(if tenant.is_platform() {
+            STORAGE_WINDOW_TOTALS_PLATFORM_SQL
+        } else {
+            STORAGE_WINDOW_TOTALS_SQL
+        })
             // The same bind order as the entity queries — the three lower
             // bounds ascending, then the tenant filter — so the two code paths
             // cannot drift into numbering their placeholders differently.
@@ -394,8 +402,9 @@ impl SharedDatabaseMetricsSummaryReadPort {
             .bind(&windows.last_seven_days_from)
             .bind(&windows.as_of);
         let query = match tenant {
-            TenantFilter::Text(tenant) => query.bind(tenant),
-            TenantFilter::Id(tenant) => query.bind(tenant),
+            TenantFilter::Text(Some(tenant)) => query.bind(tenant),
+            TenantFilter::Id(Some(tenant)) => query.bind(tenant),
+            TenantFilter::Text(None) | TenantFilter::Id(None) => query,
         };
         let row = query
             .fetch_one(&self.pool)
@@ -486,15 +495,24 @@ impl SharedDatabaseMetricsSummaryReadPort {
         tenant: Option<i64>,
         windows: &MetricsWindowRequest,
     ) -> WebServiceResult<Vec<MetricsMetricTotals>> {
-        let rows = sqlx::query(TRAFFIC_WINDOW_TOTALS_SQL)
-            .bind(&windows.as_of)
-            .bind(&windows.last_seven_days_from)
-            .bind(&windows.current_month_from)
-            // Exclusive upper bound shared by all four windows, so "lifetime"
-            // is measured as of the same instant as the other three rather than
-            // including rows dated in the future.
-            .bind(&windows.ends_before)
-            .bind(tenant)
+        let query = sqlx::query(if tenant.is_some() {
+            TRAFFIC_WINDOW_TOTALS_SQL
+        } else {
+            TRAFFIC_WINDOW_TOTALS_PLATFORM_SQL
+        })
+        .bind(&windows.as_of)
+        .bind(&windows.last_seven_days_from)
+        .bind(&windows.current_month_from)
+        // Exclusive upper bound shared by all four windows, so "lifetime"
+        // is measured as of the same instant as the other three rather than
+        // including rows dated in the future.
+        .bind(&windows.ends_before);
+        let query = if let Some(tenant) = tenant {
+            query.bind(tenant)
+        } else {
+            query
+        };
+        let rows = query
             .fetch_all(&self.pool)
             .await
             .map_err(|error| read_error("traffic", error))?;
@@ -546,9 +564,18 @@ impl SharedDatabaseMetricsSummaryReadPort {
         tenant: Option<i64>,
         ends_before: &str,
     ) -> WebServiceResult<Option<String>> {
-        sqlx::query_scalar::<_, Option<String>>(TRAFFIC_SINCE_SQL)
-            .bind(ends_before)
-            .bind(tenant)
+        let query = sqlx::query_scalar::<_, Option<String>>(if tenant.is_some() {
+            TRAFFIC_SINCE_SQL
+        } else {
+            TRAFFIC_SINCE_PLATFORM_SQL
+        })
+        .bind(ends_before);
+        let query = if let Some(tenant) = tenant {
+            query.bind(tenant)
+        } else {
+            query
+        };
+        query
             .fetch_one(&self.pool)
             .await
             .map_err(|error| read_error("traffic.since", error))
@@ -575,6 +602,7 @@ impl MetricsSummaryReadPort for SharedDatabaseMetricsSummaryReadPort {
             self.entity_metric(
                 METRICS_ENTITY_USERS,
                 ENTITY_USERS_SQL,
+                ENTITY_USERS_PLATFORM_SQL,
                 iam_tenant.clone(),
                 windows,
             )
@@ -582,6 +610,7 @@ impl MetricsSummaryReadPort for SharedDatabaseMetricsSummaryReadPort {
             self.entity_metric(
                 METRICS_ENTITY_APPLICATIONS,
                 ENTITY_APPLICATIONS_SQL,
+                ENTITY_APPLICATIONS_PLATFORM_SQL,
                 own_tenant.clone(),
                 windows,
             )
@@ -591,6 +620,7 @@ impl MetricsSummaryReadPort for SharedDatabaseMetricsSummaryReadPort {
             self.entity_series(
                 METRICS_ENTITY_USERS,
                 ENTITY_USERS_DAILY_SQL,
+                ENTITY_USERS_DAILY_PLATFORM_SQL,
                 iam_tenant.clone(),
                 series_window,
             )
@@ -598,6 +628,7 @@ impl MetricsSummaryReadPort for SharedDatabaseMetricsSummaryReadPort {
             self.entity_series(
                 METRICS_ENTITY_APPLICATIONS,
                 ENTITY_APPLICATIONS_DAILY_SQL,
+                ENTITY_APPLICATIONS_DAILY_PLATFORM_SQL,
                 own_tenant.clone(),
                 series_window,
             )
@@ -612,6 +643,7 @@ impl MetricsSummaryReadPort for SharedDatabaseMetricsSummaryReadPort {
                 self.entity_metric(
                     METRICS_ENTITY_AGENTS,
                     ENTITY_AGENTS_SQL,
+                    ENTITY_AGENTS_PLATFORM_SQL,
                     own_tenant.clone(),
                     windows,
                 )
@@ -621,6 +653,7 @@ impl MetricsSummaryReadPort for SharedDatabaseMetricsSummaryReadPort {
                 self.entity_series(
                     METRICS_ENTITY_AGENTS,
                     ENTITY_AGENTS_DAILY_SQL,
+                    ENTITY_AGENTS_DAILY_PLATFORM_SQL,
                     own_tenant,
                     series_window,
                 )
@@ -639,6 +672,7 @@ impl MetricsSummaryReadPort for SharedDatabaseMetricsSummaryReadPort {
                 self.entity_metric(
                     METRICS_ENTITY_TENANTS,
                     ENTITY_TENANTS_SQL,
+                    ENTITY_TENANTS_PLATFORM_SQL,
                     TenantFilter::Text(None),
                     windows,
                 )
@@ -719,15 +753,26 @@ enum TenantFilter {
     Id(Option<i64>),
 }
 
+impl TenantFilter {
+    /// True when this read is the separately authorized platform reach, which
+    /// uses its own tenant-free statement instead of a nullable scope switch.
+    fn is_platform(&self) -> bool {
+        match self {
+            Self::Text(tenant) => tenant.is_none(),
+            Self::Id(tenant) => tenant.is_none(),
+        }
+    }
+}
+
 /// One entity table's four figures in one statement.
 ///
 /// A conditional aggregate rather than four `COUNT(*)` round trips: the four
 /// windows are four predicates over the same rows, and reading them separately
 /// both quadruples the round trips and lets the clock move between them.
 ///
-/// `$4` is the tenant filter, `NULL` meaning every tenant. The predicate is
-/// written as `$4 IS NULL OR …` so one statement serves both reaches, which is
-/// what keeps the platform reading from being a second, divergent query.
+/// `$4` is the verified tenant filter. The platform reach uses the separate
+/// [`ENTITY_USERS_PLATFORM_SQL`] statement with no tenant predicate; scope is
+/// never switched by a nullable bind.
 const ENTITY_USERS_SQL: &str = "\
 SELECT
     COUNT(*)::bigint AS lifetime_quantity,
@@ -736,7 +781,17 @@ SELECT
     COUNT(*) FILTER (WHERE created_at >= $3)::bigint AS today_quantity
 FROM iam_user
 WHERE status = 'active' AND is_deleted = 0
-  AND ($4::text IS NULL OR tenant_id = $4::text)";
+  AND tenant_id = $4::text";
+
+/// Platform-reach variant of [`ENTITY_USERS_SQL`]: no tenant predicate.
+const ENTITY_USERS_PLATFORM_SQL: &str = "\
+SELECT
+    COUNT(*)::bigint AS lifetime_quantity,
+    COUNT(*) FILTER (WHERE created_at >= $1)::bigint AS current_month_quantity,
+    COUNT(*) FILTER (WHERE created_at >= $2)::bigint AS last_seven_days_quantity,
+    COUNT(*) FILTER (WHERE created_at >= $3)::bigint AS today_quantity
+FROM iam_user
+WHERE status = 'active' AND is_deleted = 0";
 
 /// `iam_tenant` has no soft-delete column, so `status` is the only liveness
 /// notion it has. It is filtered on `id` rather than a `tenant_id` column —
@@ -749,7 +804,17 @@ SELECT
     COUNT(*) FILTER (WHERE created_at >= $3)::bigint AS today_quantity
 FROM iam_tenant
 WHERE status = 'active'
-  AND ($4::text IS NULL OR id = $4::text)";
+  AND id = $4::text";
+
+/// Platform-reach variant of [`ENTITY_TENANTS_SQL`]: no tenant predicate.
+const ENTITY_TENANTS_PLATFORM_SQL: &str = "\
+SELECT
+    COUNT(*)::bigint AS lifetime_quantity,
+    COUNT(*) FILTER (WHERE created_at >= $1)::bigint AS current_month_quantity,
+    COUNT(*) FILTER (WHERE created_at >= $2)::bigint AS last_seven_days_quantity,
+    COUNT(*) FILTER (WHERE created_at >= $3)::bigint AS today_quantity
+FROM iam_tenant
+WHERE status = 'active'";
 
 /// Applications are counted regardless of `status`: draft, paused, and
 /// archived are all applications that exist, and a scale metric that silently
@@ -783,7 +848,20 @@ SELECT
         AS today_quantity
 FROM webserver_application
 WHERE deleted_at IS NULL
-  AND ($4::bigint IS NULL OR tenant_id = $4::bigint)";
+  AND tenant_id = $4::bigint";
+
+/// Platform-reach variant of [`ENTITY_APPLICATIONS_SQL`]: no tenant predicate.
+const ENTITY_APPLICATIONS_PLATFORM_SQL: &str = "\
+SELECT
+    COUNT(*)::bigint AS lifetime_quantity,
+    COUNT(*) FILTER (WHERE created_at >= ($1::date)::timestamp AT TIME ZONE 'UTC')::bigint
+        AS current_month_quantity,
+    COUNT(*) FILTER (WHERE created_at >= ($2::date)::timestamp AT TIME ZONE 'UTC')::bigint
+        AS last_seven_days_quantity,
+    COUNT(*) FILTER (WHERE created_at >= ($3::date)::timestamp AT TIME ZONE 'UTC')::bigint
+        AS today_quantity
+FROM webserver_application
+WHERE deleted_at IS NULL";
 
 /// The metered volumes across the four windows, one row per dimension.
 ///
@@ -812,7 +890,24 @@ SELECT
         AS today_quantity
 FROM deploy_usage_event
 WHERE period_start < ($4::date)::timestamp AT TIME ZONE 'UTC'
-  AND ($5::bigint IS NULL OR tenant_id = $5::bigint)
+  AND tenant_id = $5::bigint
+GROUP BY dimension, unit
+ORDER BY dimension, unit";
+
+/// Platform-reach variant of [`TRAFFIC_WINDOW_TOTALS_SQL`]: no tenant predicate.
+const TRAFFIC_WINDOW_TOTALS_PLATFORM_SQL: &str = "\
+SELECT
+    dimension,
+    unit,
+    COALESCE(SUM(quantity), 0)::bigint AS lifetime_quantity,
+    COALESCE(SUM(quantity) FILTER (WHERE period_start >= ($3::date)::timestamp AT TIME ZONE 'UTC'), 0)::bigint
+        AS current_month_quantity,
+    COALESCE(SUM(quantity) FILTER (WHERE period_start >= ($2::date)::timestamp AT TIME ZONE 'UTC'), 0)::bigint
+        AS last_seven_days_quantity,
+    COALESCE(SUM(quantity) FILTER (WHERE period_start >= ($1::date)::timestamp AT TIME ZONE 'UTC'), 0)::bigint
+        AS today_quantity
+FROM deploy_usage_event
+WHERE period_start < ($4::date)::timestamp AT TIME ZONE 'UTC'
 GROUP BY dimension, unit
 ORDER BY dimension, unit";
 
@@ -827,7 +922,13 @@ const TRAFFIC_SINCE_SQL: &str = "\
 SELECT (MIN(period_start) AT TIME ZONE 'UTC')::date::text
 FROM deploy_usage_event
 WHERE period_start < ($1::date)::timestamp AT TIME ZONE 'UTC'
-  AND ($2::bigint IS NULL OR tenant_id = $2::bigint)";
+  AND tenant_id = $2::bigint";
+
+/// Platform-reach variant of [`TRAFFIC_SINCE_SQL`]: no tenant predicate.
+const TRAFFIC_SINCE_PLATFORM_SQL: &str = "\
+SELECT (MIN(period_start) AT TIME ZONE 'UTC')::date::text
+FROM deploy_usage_event
+WHERE period_start < ($1::date)::timestamp AT TIME ZONE 'UTC'";
 
 /// The occupied storage, as two dimensions over one scan.
 ///
@@ -863,7 +964,27 @@ SELECT
         AS today_objects
 FROM dr_drive_storage_object
 WHERE lifecycle_status = 'active'
-  AND ($4::text IS NULL OR tenant_id = $4::text)";
+  AND tenant_id = $4::text";
+
+/// Platform-reach variant of [`STORAGE_WINDOW_TOTALS_SQL`]: no tenant predicate.
+const STORAGE_WINDOW_TOTALS_PLATFORM_SQL: &str = "\
+SELECT
+    COALESCE(SUM(content_length), 0)::bigint AS lifetime_bytes,
+    COALESCE(SUM(content_length) FILTER (WHERE created_at >= ($1::date)::timestamp AT TIME ZONE 'UTC'), 0)::bigint
+        AS current_month_bytes,
+    COALESCE(SUM(content_length) FILTER (WHERE created_at >= ($2::date)::timestamp AT TIME ZONE 'UTC'), 0)::bigint
+        AS last_seven_days_bytes,
+    COALESCE(SUM(content_length) FILTER (WHERE created_at >= ($3::date)::timestamp AT TIME ZONE 'UTC'), 0)::bigint
+        AS today_bytes,
+    COUNT(*)::bigint AS lifetime_objects,
+    COUNT(*) FILTER (WHERE created_at >= ($1::date)::timestamp AT TIME ZONE 'UTC')::bigint
+        AS current_month_objects,
+    COUNT(*) FILTER (WHERE created_at >= ($2::date)::timestamp AT TIME ZONE 'UTC')::bigint
+        AS last_seven_days_objects,
+    COUNT(*) FILTER (WHERE created_at >= ($3::date)::timestamp AT TIME ZONE 'UTC')::bigint
+        AS today_objects
+FROM dr_drive_storage_object
+WHERE lifecycle_status = 'active'";
 
 /// The agents catalog, counted by its own liveness rule.
 ///
@@ -890,7 +1011,20 @@ SELECT
         AS today_quantity
 FROM ai_agent
 WHERE deleted_at IS NULL
-  AND ($4::bigint IS NULL OR tenant_id = $4::bigint)";
+  AND tenant_id = $4::bigint";
+
+/// Platform-reach variant of [`ENTITY_AGENTS_SQL`]: no tenant predicate.
+const ENTITY_AGENTS_PLATFORM_SQL: &str = "\
+SELECT
+    COUNT(*)::bigint AS lifetime_quantity,
+    COUNT(*) FILTER (WHERE created_at >= ($1::date)::timestamp AT TIME ZONE 'UTC')::bigint
+        AS current_month_quantity,
+    COUNT(*) FILTER (WHERE created_at >= ($2::date)::timestamp AT TIME ZONE 'UTC')::bigint
+        AS last_seven_days_quantity,
+    COUNT(*) FILTER (WHERE created_at >= ($3::date)::timestamp AT TIME ZONE 'UTC')::bigint
+        AS today_quantity
+FROM ai_agent
+WHERE deleted_at IS NULL";
 
 /// The per-day variant of [`ENTITY_USERS_SQL`].
 ///
@@ -907,7 +1041,16 @@ SELECT substr(created_at, 1, 10) AS day, COUNT(*)::bigint AS quantity
 FROM iam_user
 WHERE status = 'active' AND is_deleted = 0
   AND created_at >= $1 AND created_at < $2
-  AND ($3::text IS NULL OR tenant_id = $3::text)
+  AND tenant_id = $3::text
+GROUP BY day
+ORDER BY day";
+
+/// Platform-reach variant of [`ENTITY_USERS_DAILY_SQL`]: no tenant predicate.
+const ENTITY_USERS_DAILY_PLATFORM_SQL: &str = "\
+SELECT substr(created_at, 1, 10) AS day, COUNT(*)::bigint AS quantity
+FROM iam_user
+WHERE status = 'active' AND is_deleted = 0
+  AND created_at >= $1 AND created_at < $2
 GROUP BY day
 ORDER BY day";
 
@@ -926,7 +1069,17 @@ FROM webserver_application
 WHERE deleted_at IS NULL
   AND created_at >= ($1::date)::timestamp AT TIME ZONE 'UTC'
   AND created_at < ($2::date)::timestamp AT TIME ZONE 'UTC'
-  AND ($3::bigint IS NULL OR tenant_id = $3::bigint)
+  AND tenant_id = $3::bigint
+GROUP BY day
+ORDER BY day";
+
+/// Platform-reach variant of [`ENTITY_APPLICATIONS_DAILY_SQL`]: no tenant predicate.
+const ENTITY_APPLICATIONS_DAILY_PLATFORM_SQL: &str = "\
+SELECT (created_at AT TIME ZONE 'UTC')::date::text AS day, COUNT(*)::bigint AS quantity
+FROM webserver_application
+WHERE deleted_at IS NULL
+  AND created_at >= ($1::date)::timestamp AT TIME ZONE 'UTC'
+  AND created_at < ($2::date)::timestamp AT TIME ZONE 'UTC'
 GROUP BY day
 ORDER BY day";
 
@@ -938,7 +1091,17 @@ FROM ai_agent
 WHERE deleted_at IS NULL
   AND created_at >= ($1::date)::timestamp AT TIME ZONE 'UTC'
   AND created_at < ($2::date)::timestamp AT TIME ZONE 'UTC'
-  AND ($3::bigint IS NULL OR tenant_id = $3::bigint)
+  AND tenant_id = $3::bigint
+GROUP BY day
+ORDER BY day";
+
+/// Platform-reach variant of [`ENTITY_AGENTS_DAILY_SQL`]: no tenant predicate.
+const ENTITY_AGENTS_DAILY_PLATFORM_SQL: &str = "\
+SELECT (created_at AT TIME ZONE 'UTC')::date::text AS day, COUNT(*)::bigint AS quantity
+FROM ai_agent
+WHERE deleted_at IS NULL
+  AND created_at >= ($1::date)::timestamp AT TIME ZONE 'UTC'
+  AND created_at < ($2::date)::timestamp AT TIME ZONE 'UTC'
 GROUP BY day
 ORDER BY day";
 
@@ -1229,6 +1392,22 @@ mod tests {
                 "no entity query may take a fifth bind: {sql}"
             );
         }
+        for sql in [
+            ENTITY_USERS_PLATFORM_SQL,
+            ENTITY_TENANTS_PLATFORM_SQL,
+            ENTITY_APPLICATIONS_PLATFORM_SQL,
+            ENTITY_AGENTS_PLATFORM_SQL,
+        ] {
+            assert_eq!(
+                window_placeholders(sql),
+                vec!["$1", "$2", "$3"],
+                "the platform entity statements bind only the three window bounds: {sql}"
+            );
+            assert!(
+                !sql.contains("$4"),
+                "the platform entity statement has no tenant bind: {sql}"
+            );
+        }
     }
 
     #[test]
@@ -1248,7 +1427,12 @@ mod tests {
         // fifth table without adding it here is the drift this pins against.
         // The windows and the series are counted separately because a series
         // query carries a third anchor — the one on its day *key*.
-        for sql in [ENTITY_APPLICATIONS_SQL, ENTITY_AGENTS_SQL] {
+        for sql in [
+            ENTITY_APPLICATIONS_SQL,
+            ENTITY_AGENTS_SQL,
+            ENTITY_APPLICATIONS_PLATFORM_SQL,
+            ENTITY_AGENTS_PLATFORM_SQL,
+        ] {
             assert_eq!(
                 sql.matches("created_at >= ($").count(),
                 3,
@@ -1266,7 +1450,12 @@ mod tests {
                 "a bare date cast to timestamptz is resolved in the session TimeZone: {sql}"
             );
         }
-        for sql in [ENTITY_APPLICATIONS_DAILY_SQL, ENTITY_AGENTS_DAILY_SQL] {
+        for sql in [
+            ENTITY_APPLICATIONS_DAILY_SQL,
+            ENTITY_AGENTS_DAILY_SQL,
+            ENTITY_APPLICATIONS_DAILY_PLATFORM_SQL,
+            ENTITY_AGENTS_DAILY_PLATFORM_SQL,
+        ] {
             assert_eq!(
                 sql.matches("created_at >= ($").count(),
                 1,
@@ -1288,7 +1477,14 @@ mod tests {
         // The two `TEXT` columns keep the comparison their storage format and
         // their owning module's own pagination both use — lexical against a
         // bare `YYYY-MM-DD`, with no anchor anywhere.
-        for sql in [ENTITY_USERS_SQL, ENTITY_TENANTS_SQL, ENTITY_USERS_DAILY_SQL] {
+        for sql in [
+            ENTITY_USERS_SQL,
+            ENTITY_TENANTS_SQL,
+            ENTITY_USERS_DAILY_SQL,
+            ENTITY_USERS_PLATFORM_SQL,
+            ENTITY_TENANTS_PLATFORM_SQL,
+            ENTITY_USERS_DAILY_PLATFORM_SQL,
+        ] {
             assert!(
                 sql.contains("created_at >= $"),
                 "a TEXT `created_at` compares lexically against the bare bound: {sql}"
@@ -1306,7 +1502,12 @@ mod tests {
         // and it has to agree with them: a window ending at midnight UTC whose
         // points were grouped in the session timezone would label its last point
         // with a day the window does not cover.
-        for sql in [ENTITY_APPLICATIONS_DAILY_SQL, ENTITY_AGENTS_DAILY_SQL] {
+        for sql in [
+            ENTITY_APPLICATIONS_DAILY_SQL,
+            ENTITY_AGENTS_DAILY_SQL,
+            ENTITY_APPLICATIONS_DAILY_PLATFORM_SQL,
+            ENTITY_AGENTS_DAILY_PLATFORM_SQL,
+        ] {
             assert!(
                 sql.contains("(created_at AT TIME ZONE 'UTC')::date::text AS day"),
                 "a timestamptz day key must be rendered in UTC and as `YYYY-MM-DD`: {sql}"
@@ -1317,15 +1518,15 @@ mod tests {
         // of `YYYY-MM-DD HH:MM:SS…+00` are the UTC day.
         assert!(ENTITY_USERS_DAILY_SQL.contains("substr(created_at, 1, 10) AS day"));
         assert!(!ENTITY_USERS_DAILY_SQL.contains("AT TIME ZONE"));
+        assert!(ENTITY_USERS_DAILY_PLATFORM_SQL.contains("substr(created_at, 1, 10) AS day"));
+        assert!(!ENTITY_USERS_DAILY_PLATFORM_SQL.contains("AT TIME ZONE"));
     }
 
     /// The distinct `$n` placeholders a statement binds, in order of first
     /// appearance.
     ///
-    /// Distinct rather than every occurrence, because one parameter is
-    /// deliberately used twice (`($3::bigint IS NULL OR tenant_id = $3::bigint)`
-    /// so a single statement serves both reaches). Distinct rather than a set,
-    /// because *which* bound is `$1` is the property at stake: a query that
+    /// Distinct rather than a set, because *which* bound is `$1` is the
+    /// property at stake: a query that
     /// numbered its bounds differently would still compile and silently compare
     /// a month bound as if it were the day bound.
     ///
@@ -1383,6 +1584,19 @@ mod tests {
                 sql.contains("GROUP BY day") && sql.contains("ORDER BY day"),
                 "a series is grouped and ordered by day, not left to the scan's order: {sql}"
             );
+        }
+        for sql in [
+            ENTITY_USERS_DAILY_PLATFORM_SQL,
+            ENTITY_APPLICATIONS_DAILY_PLATFORM_SQL,
+            ENTITY_AGENTS_DAILY_PLATFORM_SQL,
+        ] {
+            assert_eq!(
+                bound_placeholders(sql),
+                vec!["$1", "$2"],
+                "a platform series binds the window's two bounds only: {sql}"
+            );
+            assert!(!sql.contains("$3"), "no tenant bind on the platform series: {sql}");
+            assert!(sql.contains("GROUP BY day") && sql.contains("ORDER BY day"), "{sql}");
         }
     }
 
