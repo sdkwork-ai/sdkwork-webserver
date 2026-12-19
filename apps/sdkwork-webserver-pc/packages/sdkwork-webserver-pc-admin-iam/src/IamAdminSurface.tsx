@@ -226,6 +226,11 @@ const LazyIamOrganizationsAdmin = lazy(async () => {
             },
             positions: { read: can("iam.positions.read") },
             roleBindings: { read: can("iam.role_bindings.read") },
+            superAdmin: {
+              createUser: can("iam.users.create"),
+              read: can("iam.organizations.read"),
+              update: can("iam.organization_enterprise_console.manage"),
+            },
           }}
         />
       );
