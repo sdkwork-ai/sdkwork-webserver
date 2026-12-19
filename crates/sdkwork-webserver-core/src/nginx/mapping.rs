@@ -1381,6 +1381,11 @@ struct LocationExtras {
     auth_request: AuthRequestSettings,
     /// Location-level nginx `mirror` declarations.
     mirror: MirrorSettings,
+    /// Location-level nginx `satisfy any`; `None` inherits the server value.
+    satisfy_any: Option<bool>,
+    /// nginx `limit_except` block: methods plus the access configuration of a
+    /// limited method (`None` when the location declares none).
+    limit_except: Option<Value>,
 }
 
 /// Resolved nginx `ssl_protocols` policy as an inclusive version window.
@@ -2390,6 +2395,7 @@ impl<'a> Mapper<'a> {
         let mut inherited_auth_realm: Option<String> = None;
         let mut inherited_auth_file: Option<String> = None;
         let mut inherited_auth_off = false;
+        let mut inherited_satisfy_any = false;
         let mut inherited_proxy_set_headers: Vec<String> = Vec::new();
         let mut server_http2: Option<bool> = None;
         let mut server_http2_chunk_size: Option<usize> = None;
@@ -2757,6 +2763,9 @@ impl<'a> Mapper<'a> {
                 }
                 "auth_basic_user_file" => {
                     inherited_auth_file = Some(self.resolve_path(child)?);
+                }
+                "satisfy" => {
+                    inherited_satisfy_any = parse_satisfy(child)?;
                 }
                 "absolute_redirect" => {
                     server_redirect_policy.absolute_redirect =
@@ -3366,6 +3375,7 @@ impl<'a> Mapper<'a> {
                 inherited_auth_realm.as_deref(),
                 inherited_auth_file.as_deref(),
                 inherited_auth_off,
+                inherited_satisfy_any,
                 server_sub_filter.as_ref(),
                 inherited_proxy_intercept_errors,
                 &inherited_proxy_set_headers,
@@ -3573,6 +3583,7 @@ impl<'a> Mapper<'a> {
                     inherited_auth_realm.as_deref(),
                     inherited_auth_file.as_deref(),
                     inherited_auth_off,
+                    inherited_satisfy_any,
                     server_sub_filter.as_ref(),
                     inherited_proxy_intercept_errors,
                     &inherited_proxy_set_headers,
@@ -3865,6 +3876,13 @@ impl<'a> Mapper<'a> {
         if extras.internal {
             route["internal"] = Value::Bool(true);
         }
+        // nginx `satisfy any` (default `all`) and the `limit_except` block.
+        if extras.satisfy_any == Some(true) {
+            route["satisfy"] = Value::String("any".to_owned());
+        }
+        if let Some(limit_except) = &extras.limit_except {
+            route["limitExcept"] = limit_except.clone();
+        }
         // nginx charset family: a location that declares any of the directives
         // gets the fully resolved policy (its declarations over the inherited
         // http/server ones).
@@ -3942,6 +3960,7 @@ impl<'a> Mapper<'a> {
         inherited_auth_realm: Option<&str>,
         inherited_auth_file: Option<&str>,
         inherited_auth_off: bool,
+        inherited_satisfy_any: bool,
         inherited_sub_filter: Option<&Value>,
         inherited_proxy_intercept_errors: bool,
         inherited_proxy_set_headers: &[String],
@@ -3985,6 +4004,8 @@ impl<'a> Mapper<'a> {
         let mut auth_realm = inherited_auth_realm.map(str::to_owned);
         let mut auth_file = inherited_auth_file.map(str::to_owned);
         let mut auth_off = inherited_auth_off;
+        let mut location_satisfy_any: Option<bool> = None;
+        let mut limit_except: Option<LimitExceptBlock> = None;
         let location_auth_request_variables = subrequest_set_variables(&location.children);
         let mut location_proxy_ssl = ProxySslSettings::default();
         let mut location_addition = AdditionSettings::default();
@@ -4221,6 +4242,18 @@ impl<'a> Mapper<'a> {
                 }
                 "auth_basic_user_file" => {
                     auth_file = Some(self.resolve_path(child)?);
+                }
+                "satisfy" => {
+                    location_satisfy_any = Some(parse_satisfy(child)?);
+                }
+                "limit_except" => {
+                    if limit_except.is_some() {
+                        return Err(NginxConfigError::unsupported(
+                            child,
+                            "\"limit_except\" directive is duplicate",
+                        ));
+                    }
+                    limit_except = Some(self.parse_limit_except(child)?);
                 }
                 "client_max_body_size" => {
                     client_max_body_size = parse_body_size(child)?;
@@ -4676,11 +4709,17 @@ impl<'a> Mapper<'a> {
                 }
             }
         }
-        extras.access = if location_access.is_empty() {
+        // nginx's access module allows a peer that matches no rule: a
+        // location without rules inherits the server list, and a location with
+        // its own rules replaces it (the two are never concatenated). The
+        // typed plane keeps its fail-closed default, so every materialized
+        // list carries nginx's outcome as an explicit terminal `allow all`.
+        extras.access = with_nginx_access_default(if location_access.is_empty() {
             inherited_access.to_vec()
         } else {
             location_access
-        };
+        });
+        extras.satisfy_any = location_satisfy_any.or(Some(inherited_satisfy_any));
         extras.limit_req = if location_limit_req.is_empty() {
             inherited_limit_req.to_vec()
         } else {
@@ -4845,6 +4884,95 @@ impl<'a> Mapper<'a> {
             .clone()
             .overlay(extras.proxy_response.clone());
 
+        if let Some(block) = limit_except {
+            let mut value = json!({ "methods": block.methods });
+            if !block.access.is_empty() {
+                value["access"] = Value::Array(with_nginx_access_default(block.access));
+            }
+            if block.auth_off {
+                value["authBasicOff"] = Value::Bool(true);
+            } else if let Some(realm) = block.auth_realm {
+                value["authBasic"] = self.load_auth_basic(
+                    &realm,
+                    block.auth_file.as_deref().or(auth_file.as_deref()),
+                    location,
+                )?;
+            }
+            // A limited method is served by the block's `proxy_pass`, or by the
+            // location's content handler — except that nginx does not execute
+            // a rewrite-phase `return` for a limited method and serves the
+            // effective document root instead (`try_files` is not executed
+            // either).
+            let limited_id = format!("{resource_id}-limit-except");
+            if let Some(target) = &block.proxy_pass {
+                let request_set_headers = inherit_proxy_set_headers_nginx(
+                    inherited_proxy_set_headers,
+                    &location_proxy_set_headers,
+                );
+                self.push_literal_proxy_resource(
+                    location,
+                    &limited_id,
+                    target,
+                    "/",
+                    proxy_pass_request_headers,
+                    proxy_intercept_errors,
+                    effective_proxy_method.as_deref(),
+                    &request_set_headers,
+                    &proxy_response_directives,
+                    &effective_proxy_ssl,
+                )?;
+                value["resourceRef"] = Value::String(limited_id);
+            } else if return_directive.is_some() {
+                let effective_index_files: &[String] = if index_files.is_empty() {
+                    inherited_index_files
+                } else {
+                    &index_files
+                };
+                let index_files: Vec<String> = if effective_index_files.is_empty() {
+                    vec!["index.html".to_owned()]
+                } else {
+                    effective_index_files.to_vec()
+                };
+                if effective_root.is_some() || effective_dynamic_root.is_some() {
+                    if effective_dynamic_root.is_none()
+                        && !effective_root.clone().unwrap_or_default().starts_with('/')
+                    {
+                        return Err(NginxConfigError::unsupported(
+                            location,
+                            "root must be an absolute directory for nginx compatibility",
+                        ));
+                    }
+                    let mut resource = json!({
+                        "id": limited_id,
+                        "type": "static",
+                        "root": if effective_dynamic_root.is_some() {
+                            String::new()
+                        } else {
+                            effective_root.clone().unwrap_or_default()
+                        },
+                        "indexFiles": index_files,
+                        "spaFallback": null,
+                    });
+                    if let Some(dynamic) = &effective_dynamic_root {
+                        resource["dynamicRoot"] = Value::String(dynamic.clone());
+                    }
+                    self.resources.push(resource);
+                } else {
+                    // No document root exists for this location; answer 404
+                    // like nginx does for a file missing from its
+                    // compile-time default document root.
+                    self.resources.push(json!({
+                        "id": limited_id,
+                        "type": "respond",
+                        "status": 404,
+                        "contentType": "text/plain; charset=utf-8",
+                        "body": "not found\n",
+                    }));
+                }
+                value["resourceRef"] = Value::String(limited_id);
+            }
+            extras.limit_except = Some(value);
+        }
         if let Some(target) = dynamic_target {
             if !effective_proxy_ssl.is_empty() {
                 return Err(NginxConfigError::unsupported(
@@ -4879,112 +5007,22 @@ impl<'a> Mapper<'a> {
             proxy_resource["proxyResponsePolicy"] = proxy_response_policy_json(&policy)?;
             self.resources.push(proxy_resource);
         } else if let Some(target) = proxy_pass {
-            // nginx `proxy_pass` URI replacement: a target with a URI part
-            // (`http://backend/`, `http://backend/api`) replaces the
-            // location-matched prefix with that URI; without a URI part the
-            // full request URI is forwarded unchanged.
-            let (upstream_target, target_uri) = split_proxy_pass_target(location, &target)?;
-            let upstream_ref = if let Some(rest) = upstream_target
-                .strip_prefix("http://")
-                .or_else(|| upstream_target.strip_prefix("https://"))
-            {
-                rest.to_owned()
-            } else {
-                return Err(NginxConfigError::unsupported(
-                    location,
-                    format!(
-                        "proxy_pass `{target}` must be http(s)://upstream or http(s)://host:port"
-                    ),
-                ));
-            };
-            if !effective_proxy_ssl.is_empty() && !upstream_target.starts_with("https://") {
-                return Err(NginxConfigError::unsupported(
-                    location,
-                    "`proxy_ssl_*` settings require an `https://` `proxy_pass` target (the runtime model attaches one TLS policy per upstream)",
-                ));
-            }
             let request_set_headers = inherit_proxy_set_headers_nginx(
                 inherited_proxy_set_headers,
                 &location_proxy_set_headers,
             );
-            let mut proxy_resource = json!({
-                "id": resource_id,
-                "type": "proxy",
-                "stripPrefix": false,
-                "proxyPassRequestHeaders": proxy_pass_request_headers,
-                "proxyInterceptErrors": proxy_intercept_errors,
-            });
-            if let Some(method) = &effective_proxy_method {
-                proxy_resource["proxyMethod"] = Value::String(method.clone());
-            }
-            if let Some(uri) = &target_uri {
-                proxy_resource["targetUri"] = Value::String(uri.clone());
-            }
-            if !request_set_headers.is_empty() {
-                proxy_resource["requestSetHeaders"] =
-                    Value::Array(request_set_headers.into_iter().map(Value::String).collect());
-            }
-            // nginx `proxy_redirect default` expands to a literal rule at
-            // configuration time: the pattern is the raw `proxy_pass` argument
-            // (plus `/` when it carries no URI part) and the replacement is the
-            // location name (or `/` for a URI-less target).
-            let default_redirect_rule = ProxyRewriteRuleConfig {
-                from: if target_uri.is_some() {
-                    target.clone()
-                } else {
-                    format!("{target}/")
-                },
-                to: if target_uri.is_some() {
-                    location_path.clone()
-                } else {
-                    "/".to_owned()
-                },
-            };
-            let policy = self.resolve_proxy_response_policy(
-                &proxy_response_directives,
-                Some(default_redirect_rule),
+            self.push_literal_proxy_resource(
                 location,
+                &resource_id,
+                &target,
+                &location_path,
+                proxy_pass_request_headers,
+                proxy_intercept_errors,
+                effective_proxy_method.as_deref(),
+                &request_set_headers,
+                &proxy_response_directives,
+                &effective_proxy_ssl,
             )?;
-            proxy_resource["proxyResponsePolicy"] = proxy_response_policy_json(&policy)?;
-            if upstream_ref.contains(':') {
-                let literal_id = format!("literal-{}", sanitize_id(&upstream_ref));
-                if !self.upstream_names.contains(&literal_id) {
-                    let host = upstream_ref.rsplit_once(':').map_or("", |(host, _)| host);
-                    let allowed_cidrs: Vec<String> = match host.parse::<std::net::IpAddr>() {
-                        Ok(std::net::IpAddr::V4(ip)) => vec![format!("{ip}/32")],
-                        Ok(std::net::IpAddr::V6(ip)) => vec![format!("{ip}/128")],
-                        Err(_) => hostname_upstream_allowed_cidrs()
-                            .into_iter()
-                            .map(|network| network.to_string())
-                            .collect(),
-                    };
-                    // The literal upstream target never carries the
-                    // proxy_pass URI part; replacement is applied per request.
-                    let mut literal_upstream = json!({
-                        "id": literal_id,
-                        "targets": [{"url": upstream_target}],
-                        "loadBalancing": "round-robin",
-                    });
-                    if !allowed_cidrs.is_empty() {
-                        literal_upstream["addressPolicy"] =
-                            json!({ "allowedCidrs": allowed_cidrs });
-                    }
-                    self.upstreams.push(literal_upstream);
-                    self.upstream_names.push(literal_id.clone());
-                }
-                proxy_resource["upstreamRef"] = Value::String(literal_id.clone());
-                self.apply_upstream_tls(location, &literal_id, &effective_proxy_ssl)?;
-                self.resources.push(proxy_resource);
-            } else if self.upstream_names.contains(&upstream_ref) {
-                proxy_resource["upstreamRef"] = Value::String(upstream_ref.clone());
-                self.apply_upstream_tls(location, &upstream_ref, &effective_proxy_ssl)?;
-                self.resources.push(proxy_resource);
-            } else {
-                return Err(NginxConfigError::unsupported(
-                    location,
-                    format!("proxy_pass references undefined upstream `{upstream_ref}`"),
-                ));
-            }
         } else if let Some(fastcgi_target) = fastcgi_pass {
             let effective_fastcgi = self.server_fastcgi.overlay(&location_fastcgi);
             if fastcgi_target.contains('$') {
@@ -5774,6 +5812,7 @@ impl<'a> Mapper<'a> {
                     "type": "redirect",
                     "status": 302,
                     "location": first,
+                    "rewritePhase": true,
                 }));
                 let _ = (server_name, client_max_body_size);
                 return Ok(extras);
@@ -5798,6 +5837,7 @@ impl<'a> Mapper<'a> {
                         "type": "redirect",
                         "status": status,
                         "location": url,
+                        "rewritePhase": true,
                     }));
                 }
                 (200..=599, _) if return_args.len() == 1 => {
@@ -5808,6 +5848,7 @@ impl<'a> Mapper<'a> {
                         "contentType": "text/plain; charset=utf-8",
                         "contentTypeFromUri": true,
                         "body": "",
+                        "rewritePhase": true,
                     }));
                 }
                 (200..=599, Some(body)) => {
@@ -5827,6 +5868,7 @@ impl<'a> Mapper<'a> {
                         "contentType": "text/plain; charset=utf-8",
                         "contentTypeFromUri": true,
                         "body": body,
+                        "rewritePhase": true,
                     }));
                 }
                 _ => {
@@ -6172,6 +6214,129 @@ impl<'a> Mapper<'a> {
         } else {
             Ok(self.base_dir.join(value).to_string_lossy().into_owned())
         }
+    }
+
+    /// Build and register the proxy resource of one literal `proxy_pass`
+    /// target (`http(s)://upstream[/uri]`): the location's own target, or the
+    /// URI-less target a `limit_except` block declares for the methods it
+    /// limits (`redirect_location` is the location name for the former).
+    #[allow(clippy::too_many_arguments)]
+    fn push_literal_proxy_resource(
+        &mut self,
+        location: &NginxDirective,
+        resource_id: &str,
+        target: &str,
+        redirect_location: &str,
+        proxy_pass_request_headers: bool,
+        proxy_intercept_errors: bool,
+        effective_proxy_method: Option<&str>,
+        request_set_headers: &[String],
+        proxy_response_directives: &ProxyResponseDirectives,
+        effective_proxy_ssl: &ProxySslSettings,
+    ) -> Result<(), NginxConfigError> {
+        // nginx `proxy_pass` URI replacement: a target with a URI part
+        // (`http://backend/`, `http://backend/api`) replaces the
+        // location-matched prefix with that URI; without a URI part the
+        // full request URI is forwarded unchanged.
+        let (upstream_target, target_uri) = split_proxy_pass_target(location, target)?;
+        let upstream_ref = if let Some(rest) = upstream_target
+            .strip_prefix("http://")
+            .or_else(|| upstream_target.strip_prefix("https://"))
+        {
+            rest.to_owned()
+        } else {
+            return Err(NginxConfigError::unsupported(
+                location,
+                format!(
+                    "proxy_pass `{target}` must be http(s)://upstream or http(s)://host:port"
+                ),
+            ));
+        };
+        if !effective_proxy_ssl.is_empty() && !upstream_target.starts_with("https://") {
+            return Err(NginxConfigError::unsupported(
+                location,
+                "`proxy_ssl_*` settings require an `https://` `proxy_pass` target (the runtime model attaches one TLS policy per upstream)",
+            ));
+        }
+        let mut proxy_resource = json!({
+            "id": resource_id,
+            "type": "proxy",
+            "stripPrefix": false,
+            "proxyPassRequestHeaders": proxy_pass_request_headers,
+            "proxyInterceptErrors": proxy_intercept_errors,
+        });
+        if let Some(method) = effective_proxy_method {
+            proxy_resource["proxyMethod"] = Value::String(method.to_owned());
+        }
+        if let Some(uri) = &target_uri {
+            proxy_resource["targetUri"] = Value::String(uri.clone());
+        }
+        if !request_set_headers.is_empty() {
+            proxy_resource["requestSetHeaders"] =
+                Value::Array(request_set_headers.iter().cloned().map(Value::String).collect());
+        }
+        // nginx `proxy_redirect default` expands to a literal rule at
+        // configuration time: the pattern is the raw `proxy_pass` argument
+        // (plus `/` when it carries no URI part) and the replacement is the
+        // location name (or `/` for a URI-less target).
+        let default_redirect_rule = ProxyRewriteRuleConfig {
+            from: if target_uri.is_some() {
+                target.to_owned()
+            } else {
+                format!("{target}/")
+            },
+            to: if target_uri.is_some() {
+                redirect_location.to_owned()
+            } else {
+                "/".to_owned()
+            },
+        };
+        let policy = self.resolve_proxy_response_policy(
+            proxy_response_directives,
+            Some(default_redirect_rule),
+            location,
+        )?;
+        proxy_resource["proxyResponsePolicy"] = proxy_response_policy_json(&policy)?;
+        if upstream_ref.contains(':') {
+            let literal_id = format!("literal-{}", sanitize_id(&upstream_ref));
+            if !self.upstream_names.contains(&literal_id) {
+                let host = upstream_ref.rsplit_once(':').map_or("", |(host, _)| host);
+                let allowed_cidrs: Vec<String> = match host.parse::<std::net::IpAddr>() {
+                    Ok(std::net::IpAddr::V4(ip)) => vec![format!("{ip}/32")],
+                    Ok(std::net::IpAddr::V6(ip)) => vec![format!("{ip}/128")],
+                    Err(_) => hostname_upstream_allowed_cidrs()
+                        .into_iter()
+                        .map(|network| network.to_string())
+                        .collect(),
+                };
+                // The literal upstream target never carries the
+                // proxy_pass URI part; replacement is applied per request.
+                let mut literal_upstream = json!({
+                    "id": literal_id,
+                    "targets": [{"url": upstream_target}],
+                    "loadBalancing": "round-robin",
+                });
+                if !allowed_cidrs.is_empty() {
+                    literal_upstream["addressPolicy"] =
+                        json!({ "allowedCidrs": allowed_cidrs });
+                }
+                self.upstreams.push(literal_upstream);
+                self.upstream_names.push(literal_id.clone());
+            }
+            proxy_resource["upstreamRef"] = Value::String(literal_id.clone());
+            self.apply_upstream_tls(location, &literal_id, effective_proxy_ssl)?;
+            self.resources.push(proxy_resource);
+        } else if self.upstream_names.contains(&upstream_ref) {
+            proxy_resource["upstreamRef"] = Value::String(upstream_ref.clone());
+            self.apply_upstream_tls(location, &upstream_ref, effective_proxy_ssl)?;
+            self.resources.push(proxy_resource);
+        } else {
+            return Err(NginxConfigError::unsupported(
+                location,
+                format!("proxy_pass references undefined upstream `{upstream_ref}`"),
+            ));
+        }
+        Ok(())
     }
 
     fn materialize_gzip(&mut self, directive: &NginxDirective) -> Result<(), NginxConfigError> {
@@ -6533,6 +6698,112 @@ impl<'a> Mapper<'a> {
             "zone": rule.zone,
             "maxConnections": rule.max_connections,
         }))
+    }
+
+    /// Parse one nginx `limit_except <methods> { … }` block.
+    ///
+    /// nginx admits only the access-module, `auth_basic`, and `*_pass`
+    /// directives inside the block; the method names are case-insensitive and
+    /// `TRACE` is rejected like nginx rejects it.
+    fn parse_limit_except(
+        &self,
+        directive: &NginxDirective,
+    ) -> Result<LimitExceptBlock, NginxConfigError> {
+        if directive.args.is_empty() {
+            return Err(NginxConfigError::unsupported(
+                directive,
+                "invalid number of arguments in \"limit_except\" directive",
+            ));
+        }
+        let mut methods = Vec::new();
+        for argument in &directive.args {
+            let method = argument.to_ascii_uppercase();
+            if !crate::config::LimitExceptConfig::KNOWN_METHODS.contains(&method.as_str()) {
+                return Err(NginxConfigError::unsupported(
+                    directive,
+                    format!("invalid method \"{argument}\" in \"limit_except\" directive"),
+                ));
+            }
+            if !methods.contains(&method) {
+                methods.push(method);
+            }
+        }
+        let mut block = LimitExceptBlock {
+            methods,
+            access: Vec::new(),
+            auth_off: false,
+            auth_realm: None,
+            auth_file: None,
+            proxy_pass: None,
+        };
+        for child in &directive.children {
+            match child.name.as_str() {
+                "allow" | "deny" => block.access.push(parse_access_rule(child)?),
+                "auth_basic" => {
+                    let realm = child.args.first().cloned().unwrap_or_default();
+                    if realm.eq_ignore_ascii_case("off") {
+                        block.auth_off = true;
+                        block.auth_realm = None;
+                    } else {
+                        block.auth_off = false;
+                        block.auth_realm = Some(realm);
+                    }
+                }
+                "auth_basic_user_file" => block.auth_file = Some(self.resolve_path(child)?),
+                "proxy_pass" => {
+                    let [target] = child.args.as_slice() else {
+                        return Err(NginxConfigError::unsupported(
+                            child,
+                            "proxy_pass takes exactly one target",
+                        ));
+                    };
+                    if target.contains('$') {
+                        return Err(NginxConfigError::unsupported(
+                            child,
+                            "a variable `proxy_pass` target is not supported inside `limit_except`",
+                        ));
+                    }
+                    let Some(authority) = target
+                        .strip_prefix("http://")
+                        .or_else(|| target.strip_prefix("https://"))
+                    else {
+                        return Err(NginxConfigError::unsupported(
+                            child,
+                            format!(
+                                "proxy_pass `{target}` must be http(s)://upstream or http(s)://host:port"
+                            ),
+                        ));
+                    };
+                    // nginx: "proxy_pass" cannot have URI part … inside
+                    // "limit_except" block.
+                    if authority.contains('/') {
+                        return Err(NginxConfigError::unsupported(
+                            child,
+                            format!(
+                                "\"proxy_pass\" cannot have URI part inside \"limit_except\" block (`{target}`)"
+                            ),
+                        ));
+                    }
+                    block.proxy_pass = Some(target.clone());
+                }
+                "fastcgi_pass" | "uwsgi_pass" | "scgi_pass" | "memcached_pass" => {
+                    return Err(NginxConfigError::unsupported(
+                        child,
+                        format!(
+                            "`{}` inside `limit_except` is not supported by the SDKWork runtime",
+                            child.name
+                        ),
+                    ));
+                }
+                other => {
+                    return Err(NginxConfigError::unsupported(
+                        child,
+                        format!("`{other}` directive is not allowed here (inside `limit_except`)"),
+                    ));
+                }
+            }
+        }
+        Ok(block)
     }
 
     fn load_auth_basic(
@@ -15846,6 +16117,7 @@ fn materialize_server_return(
                     "type": "redirect",
                     "status": status,
                     "location": url,
+                    "rewritePhase": true,
                 })
             }
             (200..=599, None) => json!({
@@ -15855,6 +16127,7 @@ fn materialize_server_return(
                 "contentType": "text/plain; charset=utf-8",
                 "contentTypeFromUri": true,
                 "body": "",
+                "rewritePhase": true,
             }),
             (200..=599, Some(body)) => {
                 if body.contains('$') && !return_body_variables_ok(body, map_variables) {
@@ -15872,6 +16145,7 @@ fn materialize_server_return(
                     "contentType": "text/plain; charset=utf-8",
                     "contentTypeFromUri": true,
                     "body": body,
+                    "rewritePhase": true,
                 })
             }
             _ => {
@@ -15899,6 +16173,7 @@ fn materialize_server_return(
             "type": "redirect",
             "status": 302,
             "location": first,
+            "rewritePhase": true,
         })
     };
     let route = json!({
@@ -15940,6 +16215,57 @@ fn parse_access_rule(directive: &NginxDirective) -> Result<Value, NginxConfigErr
         "action": action,
         "network": trimmed,
     }))
+}
+
+/// The content of one nginx `limit_except <methods> { … }` block.
+struct LimitExceptBlock {
+    methods: Vec<String>,
+    access: Vec<Value>,
+    auth_off: bool,
+    auth_realm: Option<String>,
+    auth_file: Option<String>,
+    /// URI-less `proxy_pass` target declared inside the block.
+    proxy_pass: Option<String>,
+}
+
+/// nginx `satisfy all|any`: `true` for `any`.
+fn parse_satisfy(directive: &NginxDirective) -> Result<bool, NginxConfigError> {
+    let [argument] = directive.args.as_slice() else {
+        return Err(NginxConfigError::unsupported(
+            directive,
+            "invalid number of arguments in \"satisfy\" directive",
+        ));
+    };
+    match argument.as_str() {
+        "all" => Ok(false),
+        "any" => Ok(true),
+        other => Err(NginxConfigError::unsupported(
+            directive,
+            format!("satisfy accepts all|any, found `{other}`"),
+        )),
+    }
+}
+
+/// Carry nginx's access-module outcome for a peer that matches no rule
+/// (allowed: the handler declines and the access phase passes) as an explicit
+/// terminal `allow all`. The typed plane keeps its fail-closed default in
+/// [`crate::config::access::evaluate_access`], so the materialized rule list
+/// states the nginx semantics itself.
+fn with_nginx_access_default(mut rules: Vec<Value>) -> Vec<Value> {
+    let terminal_allow_all = rules.last().is_some_and(|rule| {
+        rule.get("action").and_then(Value::as_str) == Some("allow")
+            && rule
+                .get("network")
+                .and_then(Value::as_str)
+                .is_some_and(|network| network.eq_ignore_ascii_case("all"))
+    });
+    if !rules.is_empty() && !terminal_allow_all {
+        rules.push(json!({
+            "action": "allow",
+            "network": "all",
+        }));
+    }
+    rules
 }
 
 /// Parse nginx time suffixes (`10s`, `5m`, `1h`, `1d`) into whole seconds.

@@ -751,6 +751,46 @@ async fn route_admitted_request(
             }
         }
     }
+    // The header-policy choke point for a response generated while a location
+    // is being selected (its `add_header` array and the shared request facts
+    // apply exactly like they do after dispatch).
+    let finalize_selected = |selected: &SelectedRoute<'_>,
+                              response: Response<Body>,
+                              path: &str,
+                              query: Option<&str>| {
+        let userid_state = userid_state_for(
+            selected.virtual_host,
+            Some(selected.route),
+            &request_headers,
+            transport_peer.ip(),
+        );
+        let (modern_browser, ancient_browser) =
+            browser_values_for(selected.virtual_host, Some(selected.route), &request_headers);
+        let variables = ResponseHeaderVariables {
+            scheme: scheme.as_str(),
+            authority: &authority,
+            client_ip,
+            geoip: Some(&geoip_state),
+            server_port: listener_port,
+            method: &method,
+            request_uri: &raw_request_uri,
+            server_name: selected
+                .virtual_host
+                .server_names
+                .first()
+                .map_or("", String::as_str),
+            maps: Some(&map_results),
+            invalid_referer: referer_invalid_for(
+                selected.virtual_host,
+                Some(selected.route),
+                &request_headers,
+            ),
+            userid: userid_state.as_ref(),
+            modern_browser,
+            ancient_browser,
+        };
+        finalize_response_headers(response, selected, &variables, path, query)
+    };
     let mut selected = loop {
         let Some(candidate) =
             generation
@@ -821,13 +861,20 @@ async fn route_admitted_request(
             }
             return text_response(StatusCode::NOT_FOUND, "route was not found\n");
         };
-        // nginx location `client_max_body_size`: the effective per-location
-        // limit is enforced once the location is known (the pre-routing check
-        // can only use the app-level maximum declared across locations).
-        if let Some(limit) = candidate.route.max_request_body_bytes {
-            if content_length_exceeds(request.headers(), limit) {
-                return text_response(StatusCode::PAYLOAD_TOO_LARGE, "request body is too large\n");
+        // nginx answers TRACE with its generated 405 as soon as the location is
+        // selected: before `internal`, the location body-size limit, the
+        // rewrite phase, and the access phase (differential-confirmed against
+        // nginx 1.29.6; `error_page` does not map this status).
+        if method == "TRACE" {
+            if let Some(response) = classify_request(&state, admitted, false, request.version()) {
+                return response;
             }
+            return finalize_selected(
+                &candidate,
+                text_response(StatusCode::METHOD_NOT_ALLOWED, "method is not allowed\n"),
+                &path,
+                request_query.as_deref(),
+            );
         }
         // nginx `internal`: an external request that matches the location is
         // answered with the generated 404 before the rewrite phase runs. The
@@ -860,52 +907,34 @@ async fn route_admitted_request(
                 &map_results,
             )
             .await;
-            let userid_state = userid_state_for(
-                candidate.virtual_host,
-                Some(candidate.route),
-                &request_headers,
-                transport_peer.ip(),
-            );
-            let (modern_browser, ancient_browser) = browser_values_for(
-                candidate.virtual_host,
-                Some(candidate.route),
-                &request_headers,
-            );
-            let variables = ResponseHeaderVariables {
-                scheme: scheme.as_str(),
-                authority: &authority,
-                client_ip,
-                geoip: Some(&geoip_state),
-                server_port: listener_port,
-                method: &method,
-                request_uri: &raw_request_uri,
-                server_name: candidate
-                    .virtual_host
-                    .server_names
-                    .first()
-                    .map_or("", String::as_str),
-                maps: Some(&map_results),
-                invalid_referer: referer_invalid_for(
-                    candidate.virtual_host,
-                    Some(candidate.route),
-                    &request_headers,
-                ),
-                userid: userid_state.as_ref(),
-                modern_browser,
-                ancient_browser,
-            };
-            return finalize_response_headers(
-                response,
-                &candidate,
-                &variables,
-                &path,
-                request_query.as_deref(),
-            );
+            return finalize_selected(&candidate, response, &path, request_query.as_deref());
         }
+        // nginx location `client_max_body_size`: the effective per-location
+        // limit is enforced once the location is known (the pre-routing check
+        // can only use the app-level maximum declared across locations). It
+        // precedes the rewrite phase and the access phase (differential-confirmed
+        // against nginx 1.29.6: an oversized body answers 413 over a `deny`
+        // rule's 403).
+        if let Some(limit) = candidate.route.max_request_body_bytes {
+            if content_length_exceeds(request.headers(), limit) {
+                return text_response(StatusCode::PAYLOAD_TOO_LARGE, "request body is too large\n");
+            }
+        }
+        // nginx `limit_except`: a method outside the declared list runs under
+        // the block's access configuration, and this location's rewrite-phase
+        // directives (`return`, `rewrite`, `set`, `if`) are not executed.
+        let method_limited = candidate
+            .route
+            .limit_except
+            .as_ref()
+            .is_some_and(|limit_except| limit_except.limits(&method));
         // nginx location rewrite phase: the location regex captures are
         // available to `set`/`if`/`rewrite` and to the dynamic target/root.
         let location_captures = super::rewrite_phase::location_captures(candidate.route, &path);
         request_variables.set_captures(location_captures);
+        if method_limited {
+            break candidate;
+        }
         if !candidate.route.rewrite_phase.is_empty() {
             match super::rewrite_phase::execute(
                 &candidate.route.rewrite_phase,
@@ -1149,37 +1178,56 @@ async fn route_admitted_request(
         ancient_browser,
     };
     // nginx location-scoped gates run in the access/preaccess phases, before
-    // the content handler and before `try_files` can redirect internally.
+    // the content handler and before `try_files` can redirect internally. A
+    // rewrite-module `return` is decided earlier, in the rewrite phase, so it
+    // is answered before access control, `auth_basic`, or the limiters run.
+    let mut rewrite_phase_return = selected.resource.is_rewrite_phase_return();
     let mut location_leases: Vec<super::limit_conn::ConnectionLease> = Vec::new();
-    let gate_outcome = match apply_location_gates(
-        &state,
-        admitted,
-        &generation,
-        &selected,
-        client_ip,
-        request.version(),
-        request.method(),
-        request.headers(),
-        &authority,
-        &path,
-        request.uri().query(),
-        scheme.as_str(),
-        &map_results,
-    )
-    .await
-    {
-        Ok(outcome) => outcome,
-        // An access/auth/limit rejection is a final nginx response: its
-        // location's `add_header` policy applies with the same status gating
-        // (`always` fields are emitted on 401/403/503).
-        Err(response) => {
-            return finalize_response_headers(
-                response,
-                &selected,
-                &response_variables,
-                &path,
-                request_query.as_deref(),
-            )
+    let gate_outcome = if rewrite_phase_return {
+        LocationGateOutcome {
+            path: path.clone(),
+            error_page_saved: (!selected.route.error_pages.is_empty()
+                || !selected.virtual_host.error_pages.is_empty())
+            .then(|| {
+                (
+                    request.method().clone(),
+                    request_headers.clone(),
+                    request_query.clone(),
+                )
+            }),
+            limit_conn_lease: None,
+        }
+    } else {
+        match apply_location_gates(
+            &state,
+            admitted,
+            &generation,
+            &selected,
+            client_ip,
+            request.version(),
+            request.method(),
+            request.headers(),
+            &authority,
+            &path,
+            request.uri().query(),
+            scheme.as_str(),
+            &map_results,
+        )
+        .await
+        {
+            Ok(outcome) => outcome,
+            // An access/auth/limit rejection is a final nginx response: its
+            // location's `add_header` policy applies with the same status gating
+            // (`always` fields are emitted on 401/403/503).
+            Err(response) => {
+                return finalize_response_headers(
+                    response,
+                    &selected,
+                    &response_variables,
+                    &path,
+                    request_query.as_deref(),
+                )
+            }
         }
     };
     path = gate_outcome.path;
@@ -1209,10 +1257,7 @@ async fn route_admitted_request(
         // static or proxy target runs the normal access/preaccess phases, so
         // its filters are re-applied exactly like nginx after the internal
         // redirect.
-        let return_target = matches!(
-            *named.resource,
-            ResourceConfig::Respond { .. } | ResourceConfig::Redirect { .. }
-        );
+        let return_target = named.resource.is_rewrite_phase_return();
         if !return_target {
             let named_outcome = match apply_location_gates(
                 &state,
@@ -1266,6 +1311,7 @@ async fn route_admitted_request(
         // the selected named route needs no further `internal` check; a
         // following path re-selection cannot happen (redirect depth is one).
         selected = named;
+        rewrite_phase_return = selected.resource.is_rewrite_phase_return();
     }
     // Re-evaluate both request-scoped module states for the final location: an
     // internal redirect selects another location's configuration, and nginx
@@ -1302,7 +1348,12 @@ async fn route_admitted_request(
     // the content handler consumes the request body. A deny is a final
     // response; `auth_request_set` values are published into the request's map
     // results so later header expansion sees them.
-    if let Some(auth_request) = selected.route.auth_request.clone() {
+    if let Some(auth_request) = selected
+        .route
+        .auth_request
+        .clone()
+        .filter(|_| !rewrite_phase_return)
+    {
         let subrequest = subrequest_env(
             &state,
             &generation,
@@ -2617,57 +2668,6 @@ async fn apply_location_gates(
     maps: &super::map_variables::MapResults,
 ) -> Result<LocationGateOutcome, Response<Body>> {
     let mut path = requested_path.to_owned();
-    if evaluate_access(client_ip, &selected.route.access) == AccessDecision::Deny {
-        if let Some(response) = classify_request(state, admitted, false, version) {
-            return Err(response);
-        }
-        state
-            .runtime
-            .metrics
-            .record_request_rejection(RequestRejection::AccessDenied);
-        if let Some(paged) = resolve_error_pages(
-            state,
-            generation,
-            selected,
-            authority,
-            StatusCode::FORBIDDEN,
-            method,
-            headers,
-            &path,
-            query,
-            scheme,
-            maps,
-        )
-        .await
-        {
-            return Err(paged);
-        }
-        return Err(text_response(StatusCode::FORBIDDEN, "access denied\n"));
-    }
-    match evaluate_auth_basic(
-        headers
-            .get(AUTHORIZATION)
-            .and_then(|value| value.to_str().ok()),
-        selected.route.auth_basic.as_ref(),
-    ) {
-        AuthBasicDecision::Inactive | AuthBasicDecision::Allow => {}
-        AuthBasicDecision::Challenge => {
-            if let Some(response) = classify_request(state, admitted, false, version) {
-                return Err(response);
-            }
-            state
-                .runtime
-                .metrics
-                .record_request_rejection(RequestRejection::AuthRequired);
-            let realm = selected
-                .route
-                .auth_basic
-                .as_ref()
-                .map(|config| config.realm.as_str())
-                .unwrap_or("Restricted");
-            return Err(auth_basic_challenge_response(realm));
-        }
-    }
     if !selected.route.limit_req.is_empty()
         && generation
             .limit_req
@@ -2751,6 +2751,154 @@ async fn apply_location_gates(
                 return Err(secure_link_rejected_response(version));
             }
         }
+    }
+    // ---- access phase -----------------------------------------------------
+    // nginx runs the access module, `auth_basic`, and `auth_request` as
+    // access-phase handlers in that order, after the preaccess limiters above
+    // (differential-confirmed against nginx 1.29.6: a rate-limited request
+    // answers the limiter's status over a `deny` rule's 403). `satisfy all`
+    // stops at the first denial; `satisfy any` stops at the first handler that
+    // allows the request and otherwise answers with the recorded denial.
+    // A `limit_except`-limited method evaluates the block's own access rules
+    // and `auth_basic` in place of the location's.
+    let route = selected.route;
+    let limit_except = route
+        .limit_except
+        .as_ref()
+        .filter(|_| method_limited.cloned_inner());
+    let access_rules: &[sdkwork_webserver_core::AccessRuleConfig] = limit_except
+        .and_then(|block| block.access.as_deref())
+        .unwrap_or(&route.access);
+    let auth_basic = match limit_except {
+        Some(block) if block.auth_basic_off => None,
+        Some(block) => block
+            .auth_basic
+            .as_ref()
+            .or(route.auth_basic.as_ref()),
+        None => route.auth_basic.as_ref(),
+    };
+    let satisfy_any = route.satisfy == sdkwork_webserver_core::SatisfyMode::Any;
+    let mut allowed = false;
+    let mut denied: Option<AccessDenial> = None;
+    // The access module has no opinion when no rule is declared; an empty
+    // list therefore never satisfies `satisfy any`.
+    if !access_rules.is_empty()
+        && evaluate_access(client_ip, access_rules) == AccessDecision::Deny
+    {
+        if let Some(response) = classify_request(state, admitted, false, version) {
+            return Err(response);
+        }
+        state
+            .runtime
+            .metrics
+            .record_request_rejection(RequestRejection::AccessDenied);
+        if !satisfy_any {
+            return Err(access_denied_response(
+                state,
+                generation,
+                selected,
+                authority,
+                method,
+                headers,
+                &path,
+                query,
+                scheme,
+                maps,
+            )
+            .await);
+        }
+        denied = Some(AccessDenial::Forbidden);
+    } else if satisfy_any && !access_rules.is_empty() {
+        allowed = true;
+    }
+    if !allowed {
+        if let Some(auth_basic) = auth_basic {
+            match evaluate_auth_basic(
+                headers
+                    .get(AUTHORIZATION)
+                    .and_then(|value| value.to_str().ok()),
+                Some(auth_basic),
+            ) {
+                AuthBasicDecision::Allow => {
+                    if satisfy_any {
+                        allowed = true;
+                    }
+                }
+                AuthBasicDecision::Inactive => {}
+                AuthBasicDecision::Challenge => {
+                    if let Some(response) = classify_request(state, admitted, false, version) {
+                        return Err(response);
+                    }
+                    state
+                        .runtime
+                        .metrics
+                        .record_request_rejection(RequestRejection::AuthRequired);
+                    if !satisfy_any {
+                        return Err(auth_basic_challenge_response(&auth_basic.realm));
+                    }
+                    denied = Some(AccessDenial::BasicChallenge(auth_basic.realm.clone()));
+                }
+            }
+        }
+    }
+    if !allowed {
+        // nginx `auth_request` runs in the access phase of the selected
+        // location (including the target of a `try_files @named` internal
+        // redirect), before `try_files` and before the content handler
+        // consumes the request body. A deny is a final response;
+        // `auth_request_set` values are published into the request's map
+        // results so later header expansion sees them.
+        if let Some(auth_request) = &route.auth_request {
+            let subrequest = subrequest_env(
+                state,
+                generation,
+                authority,
+                client_ip,
+                scheme,
+                listener_port,
+                method,
+                headers,
+                maps,
+                geoip,
+            );
+            if let super::subrequest::AuthOutcome::Reject(response) =
+                super::subrequest::authorize(&subrequest, auth_request).await
+            {
+                if !satisfy_any {
+                    return Err(response);
+                }
+                match response.status() {
+                    // The subrequest's 403 leaves the denial already recorded
+                    // (nginx keeps `access_code`); its 401 replaces it.
+                    StatusCode::FORBIDDEN => {}
+                    StatusCode::UNAUTHORIZED => denied = Some(AccessDenial::Response(response)),
+                    _ => return Err(response),
+                }
+            } else if satisfy_any {
+                allowed = true;
+            }
+        }
+    }
+    if !allowed {
+        return Err(match denied.unwrap_or(AccessDenial::Forbidden) {
+            AccessDenial::Forbidden => {
+                access_denied_response(
+                    state,
+                    generation,
+                    selected,
+                    authority,
+                    method,
+                    headers,
+                    &path,
+                    query,
+                    scheme,
+                    maps,
+                )
+                .await
+            }
+            AccessDenial::BasicChallenge(realm) => auth_basic_challenge_response(&realm),
+            AccessDenial::Response(response) => response,
+        });
     }
     Ok(LocationGateOutcome {
         path,
@@ -4565,6 +4713,8 @@ mod tests {
             browser: None,
             addition: None,
             auth_request: None,
+            satisfy: Default::default(),
+            limit_except: None,
             mirror: None,
         };
         assert_eq!(

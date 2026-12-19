@@ -659,6 +659,99 @@ pub enum AccessAction {
     Deny,
 }
 
+/// nginx `satisfy` for the access phase (`ngx_http_core_module`): `all`
+/// (the default) requires the access rules and every auth module to pass;
+/// `any` admits the request as soon as one of them allows it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SatisfyMode {
+    #[default]
+    All,
+    Any,
+}
+
+impl SatisfyMode {
+    #[must_use]
+    pub fn is_all(self) -> bool {
+        self == Self::All
+    }
+}
+
+fn satisfy_is_all(mode: &SatisfyMode) -> bool {
+    mode.is_all()
+}
+
+/// nginx `limit_except <methods> { … }` (`ngx_http_core_module`).
+///
+/// A request whose method is outside `methods` does not run the location's
+/// rewrite-phase directives (`return`, `rewrite`, `set`, `if`) or its
+/// `try_files`; the access phase evaluates the block's own `allow`/`deny` and
+/// `auth_basic` (which replace the location's) together with the inherited
+/// `auth_request` and `satisfy`, and a request that passes is served by the
+/// block's `proxy_pass` when it declares one and by the location's content
+/// handler otherwise (differential-confirmed against nginx 1.29.6: a passing
+/// limited method is served, never answered 405 by this directive).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LimitExceptConfig {
+    /// The declared methods, upper-case. `GET` also admits `HEAD`.
+    pub methods: Vec<String>,
+    /// `allow`/`deny` declared inside the block; they replace the location's
+    /// rules for a limited method. `None` keeps the location's rules.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access: Option<Vec<AccessRuleConfig>>,
+    /// `auth_basic off;` declared inside the block.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auth_basic_off: bool,
+    /// `auth_basic "<realm>";` declared inside the block.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auth_basic: Option<AuthBasicConfig>,
+    /// Resource served to a limited method in place of the location's own: the
+    /// block's `proxy_pass`, or the static document root that nginx serves a
+    /// limited method from when the location's content is a rewrite-phase
+    /// `return` (which is not executed). `None` keeps the location's resource.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resource_ref: Option<String>,
+}
+
+impl LimitExceptConfig {
+    /// The method names nginx accepts in `limit_except` (case-insensitive;
+    /// `TRACE` is rejected by nginx itself).
+    pub const KNOWN_METHODS: [&'static str; 14] = [
+        "GET",
+        "HEAD",
+        "POST",
+        "PUT",
+        "DELETE",
+        "MKCOL",
+        "COPY",
+        "MOVE",
+        "OPTIONS",
+        "PROPFIND",
+        "PROPPATCH",
+        "LOCK",
+        "UNLOCK",
+        "PATCH",
+    ];
+
+    /// Whether the request `method` is outside the declared list and therefore
+    /// runs under the block's access configuration.
+    #[must_use]
+    pub fn limits(&self, method: &str) -> bool {
+        !self.allows(method)
+    }
+
+    #[must_use]
+    pub fn allows(&self, method: &str) -> bool {
+        let method = method.to_ascii_uppercase();
+        // nginx: "the GET method also implies the HEAD method".
+        if method == "HEAD" && self.methods.iter().any(|name| name == "GET") {
+            return true;
+        }
+        self.methods.iter().any(|name| *name == method)
+    }
+}
+
 /// One htpasswd user entry materialized from `auth_basic_user_file`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1950,6 +2043,11 @@ pub enum ResourceConfig {
         id: String,
         status: u16,
         location: String,
+        /// nginx `return <3xx> <url>;` is a rewrite-module directive, so the
+        /// redirect is decided in the rewrite phase: before access control,
+        /// `auth_basic`, `auth_request`, and the request limiters.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        rewrite_phase: bool,
     },
     /// nginx `empty_gif`: the location handler serves the canonical minimal
     /// 1x1 transparent GIF (`ngx_http_empty_gif_module`, 43 bytes,
@@ -1971,6 +2069,11 @@ pub enum ResourceConfig {
         content_type_from_uri: bool,
         #[serde(default)]
         body: String,
+        /// nginx `return <status> ["<body>"];` is a rewrite-module directive, so
+        /// the response is decided in the rewrite phase: before access control,
+        /// `auth_basic`, `auth_request`, and the request limiters.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        rewrite_phase: bool,
     },
     Drive {
         id: String,
@@ -2099,6 +2202,19 @@ impl ResourceConfig {
             | Self::Respond { id: current, .. }
             | Self::Drive { id: current, .. }
             | Self::Knowledgebase { id: current, .. } => *current = id,
+        }
+    }
+
+    /// nginx executes a rewrite-module `return` in the rewrite phase, before
+    /// the access phase (`allow`/`deny`, `auth_basic`, `auth_request`, and the
+    /// request limiters) can reject the request.
+    #[must_use]
+    pub fn is_rewrite_phase_return(&self) -> bool {
+        match self {
+            Self::Respond { rewrite_phase, .. } | Self::Redirect { rewrite_phase, .. } => {
+                *rewrite_phase
+            }
+            _ => false,
         }
     }
 
@@ -4004,6 +4120,13 @@ pub struct RouteConfig {
     /// Effective nginx `auth_request`/`auth_request_set` access gate.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auth_request: Option<AuthRequestConfig>,
+    /// nginx `satisfy`: whether the access rules and the auth modules must all
+    /// pass (`all`, the default) or any one of them (`any`).
+    #[serde(default, skip_serializing_if = "satisfy_is_all")]
+    pub satisfy: SatisfyMode,
+    /// nginx `limit_except <methods> { … }`. See [`LimitExceptConfig`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit_except: Option<LimitExceptConfig>,
     /// Effective nginx `mirror` subrequests.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mirror: Option<MirrorConfig>,

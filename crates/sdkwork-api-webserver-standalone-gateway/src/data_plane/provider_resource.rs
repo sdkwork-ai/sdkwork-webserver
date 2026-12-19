@@ -449,6 +449,8 @@ mod tests {
             browser: None,
             addition: None,
             auth_request: None,
+            satisfy: Default::default(),
+            limit_except: None,
             mirror: None,
         }
     }

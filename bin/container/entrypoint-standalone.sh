@@ -1636,7 +1636,7 @@ http {
     # Secure-response baseline (SECURITY_SPEC): HSTS is scheme-gated through a
     # map because the server block serves both listeners — a plain add_header
     # would leak the field onto plaintext responses, and the empty-value
-    # omission (`add_header X "";` sends no field) keeps :80 clean. The shell
+    # omission (\`add_header X "";\` sends no field) keeps :80 clean. The shell
     # and the imported static snippets already stamp nosniff on the documents
     # they serve, so this block adds only the fields nothing else owns.
     map \$scheme \$sdkwork_product_edge_hsts {

@@ -2184,6 +2184,11 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 4096
+        },
+        "rewritePhase": {
+          "description": "The redirect comes from a rewrite-module `return`, which nginx decides in the rewrite phase before access control, auth_basic, auth_request, and the request limiters can reject the request.",
+          "type": "boolean",
+          "default": false
         }
       }
     },
@@ -2222,6 +2227,11 @@
           "type": "string",
           "maxLength": 65536,
           "default": ""
+        },
+        "rewritePhase": {
+          "description": "The response comes from a rewrite-module `return`, which nginx decides in the rewrite phase before access control, auth_basic, auth_request, and the request limiters can reject the request.",
+          "type": "boolean",
+          "default": false
         }
       }
     },
