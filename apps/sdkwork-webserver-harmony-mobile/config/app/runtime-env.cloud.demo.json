@@ -8,15 +8,15 @@
     "backendApiBaseUrl": "http://server-demo.sdkwork.com:19080/backend/v3/api"
   },
   "appbase": {
-    "appApiBaseUrl": "https://api-demo.aidaxuesheng.com",
-    "loginUrl": "https://api-demo.aidaxuesheng.com"
+    "appApiBaseUrl": "https://api-demo.birdcoder.com",
+    "loginUrl": "https://api-demo.birdcoder.com"
   },
   "metadata": {
     "profileBinding": "runtime-configurable",
-    "applicationPublicHttpUrl": "https://aidaxuesheng.com"
+    "applicationPublicHttpUrl": "https://birdcoder.com"
   },
-  "SDKWORK_ACCESS_TOKEN": "eyJhbGciOiJub25lIiwia2lkIjoicHVibGljLWFwcC10b2tlbiIsInR5cCI6IkpXVCJ9.eyJhcHBfaWQiOiIzOTA5MDkxMTk2MDQ3MjM3MTIiLCJhdWQiOiIzOTA5MDkxMTk2MDQ3MjM3MTIiLCJkZXBsb3ltZW50X21vZGUiOiJzYWFzIiwiZGVwbG95bWVudF9wcm9maWxlIjoiY2xvdWQiLCJlbnZpcm9ubWVudCI6ImRlbW8iLCJleHAiOjAsImlhdCI6MTc2NzIyNTYwMCwiaXNzIjoic2Rrd29yay1pYW0tcHVibGljIiwibG9naW5fc2NvcGUiOiJURU5BTlQiLCJvcmdhbml6YXRpb25faWQiOiIwIiwib3duZXJzaGlwX3Njb3BlIjoiVEVOQU5UIiwicGVybWlzc2lvbl9zY29wZSI6WyJpYW06c2VsZiJdLCJydW50aW1lX3RhcmdldCI6Imhhcm1vbnktbmF0aXZlIiwic2Vzc2lvbl9pZCI6ImJvb3RzdHJhcC1wdWJsaWMtMzkwOTA5MTE5NjA0NzIzNzEyLWNsb3VkLmRlbW8iLCJ0ZW5hbnRfaWQiOiIxMDAwMDEiLCJ0b2tlbl9jbGFzcyI6ImFwcGxpY2F0aW9uIiwidG9rZW5fdHlwZSI6ImFjY2VzcyIsInRva2VuX3ZlcnNpb24iOjEsInVzZXJfaWQiOiIwIn0.public",
-  "SDKWORK_OEM": "aidaxuesheng",
-  "SDKWORK_OEM_BINDING_SHA256": "5127bfb7b578139d3707e88cccf507bd7718b93c35608cb4c74f43e00d318b0e",
-  "SDKWORK_BRAND_NAME": "爱大学生"
+  "SDKWORK_ACCESS_TOKEN": "eyJhbGciOiJub25lIiwia2lkIjoicHVibGljLWFwcC10b2tlbiIsInR5cCI6IkpXVCJ9.eyJhcHBfaWQiOiIzOTA5MDExNTA4MjU1ODI1OTQiLCJhdWQiOiIzOTA5MDExNTA4MjU1ODI1OTQiLCJkZXBsb3ltZW50X21vZGUiOiJzYWFzIiwiZGVwbG95bWVudF9wcm9maWxlIjoiY2xvdWQiLCJlbnZpcm9ubWVudCI6ImRlbW8iLCJleHAiOjAsImlhdCI6MTc2NzIyNTYwMCwiaXNzIjoic2Rrd29yay1pYW0tcHVibGljIiwibG9naW5fc2NvcGUiOiJURU5BTlQiLCJvcmdhbml6YXRpb25faWQiOiIwIiwib3duZXJzaGlwX3Njb3BlIjoiVEVOQU5UIiwicGVybWlzc2lvbl9zY29wZSI6WyJpYW06c2VsZiJdLCJydW50aW1lX3RhcmdldCI6Imhhcm1vbnktbmF0aXZlIiwic2Vzc2lvbl9pZCI6ImJvb3RzdHJhcC1wdWJsaWMtMzkwOTAxMTUwODI1NTgyNTk0LWNsb3VkLmRlbW8iLCJ0ZW5hbnRfaWQiOiIxMDAwMDEiLCJ0b2tlbl9jbGFzcyI6ImFwcGxpY2F0aW9uIiwidG9rZW5fdHlwZSI6ImFjY2VzcyIsInRva2VuX3ZlcnNpb24iOjEsInVzZXJfaWQiOiIwIn0.public",
+  "SDKWORK_OEM": "birdcoder",
+  "SDKWORK_OEM_BINDING_SHA256": "755f1482a17e0d4a4be9ee5b53a1390d7c592624e97c8977cbe64d2e1aaea3a2",
+  "SDKWORK_BRAND_NAME": "BirdCoder"
 }
