@@ -35,9 +35,9 @@ equivalent explicit SDKWork setting.
 
 | Classification | Directives |
 | --- | ---: |
-| executable | 400 |
+| executable | 402 |
 | accepted, NOT enforced | 170 |
-| rejected (fail closed) | 169 |
+| rejected (fail closed) | 167 |
 | excluded from profile | 5 |
 | **total** | **744** |
 
@@ -79,7 +79,7 @@ silent approximation. The exhaustive per-directive rows are in the module tables
 
 - `ngx_core_module` (1) — `debug_points`
 - `ngx_google_perftools_module` (1) — `google_perftools_profiles`
-- `ngx_http_core_module` (16) — `aio`, `aio_write`, `auth_delay`, `client_body_in_file_only`, `client_body_in_single_buffer`, `client_body_temp_path`, `early_hints`, `keepalive_min_timeout`, `limit_except`, `limit_rate`, `limit_rate_after`, `open_file_cache_errors`, `open_file_cache_events`, `post_action`, `satisfy`, `subrequest_output_buffer_size`
+- `ngx_http_core_module` (14) — `aio`, `aio_write`, `auth_delay`, `client_body_in_file_only`, `client_body_in_single_buffer`, `client_body_temp_path`, `early_hints`, `keepalive_min_timeout`, `limit_rate`, `limit_rate_after`, `open_file_cache_errors`, `open_file_cache_events`, `post_action`, `subrequest_output_buffer_size`
 - `ngx_http_dav_module` (4) — `create_full_put_path`, `dav_access`, `dav_methods`, `min_delete_depth`
 - `ngx_http_degradation_module` (2) — `degradation`, `degrade`
 - `ngx_http_flv_module` (1) — `flv`
@@ -412,7 +412,7 @@ search on a directive name (`proxy_pass`, `expires`, ...) to jump to its row.
 | `keepalive_time` | 1 | http, http-location, http-server, http-upstream | accepted, NOT enforced | the imported nginx value has no effect; the equivalent runtime behavior must be configured explicitly |
 | `keepalive_timeout` | 1\|1\|2 | http, http-location, http-server, http-upstream | accepted, NOT enforced | the nginx keepalive timeout is not applied from nginx.conf; the runtime owns connection lifetime |
 | `large_client_header_buffers` | 2 | http, http-server | accepted, NOT enforced | the configured buffer sizing is ignored; the runtime owns bounded buffering |
-| `limit_except` | 1+ | http-location | rejected (fail closed) |  |
+| `limit_except` | 1+ | http-location | executable | runtime: `routes[].limitExcept` |
 | `limit_rate` | 1 | http, http-if, http-location, http-server | rejected (fail closed) |  |
 | `limit_rate_after` | 1 | http, http-if, http-location, http-server | rejected (fail closed) |  |
 | `lingering_close` | 1 | http, http-location, http-server | accepted, NOT enforced | the imported nginx value has no effect; the equivalent runtime behavior must be configured explicitly |
@@ -441,7 +441,7 @@ search on a directive name (`proxy_pass`, `expires`, ...) to jump to its row.
 | `resolver` | 1+ | http, http-location, http-server, http-upstream | accepted, NOT enforced | the nginx resolver configuration is not used; the runtime resolves hostnames itself |
 | `resolver_timeout` | 1 | http, http-location, http-server, http-upstream | accepted, NOT enforced | the nginx resolver timeout is not applied |
 | `root` | 1 | http, http-if, http-location, http-server | executable | runtime: `virtualHosts[].routes[].resource.root` |
-| `satisfy` | 1 | http, http-location, http-server | rejected (fail closed) |  |
+| `satisfy` | 1 | http, http-location, http-server | executable | runtime: `routes[].satisfy` |
 | `send_lowat` | 1 | http, http-location, http-server | accepted, NOT enforced | the imported nginx value has no effect; the equivalent runtime behavior must be configured explicitly |
 | `send_timeout` | 1 | http, http-location, http-server | accepted, NOT enforced | the configured timeout is ignored; the runtime enforces its own bounded timeout |
 | `sendfile` | flag | http, http-if, http-location, http-server | accepted, NOT enforced | the imported nginx value has no effect; the equivalent runtime behavior must be configured explicitly |

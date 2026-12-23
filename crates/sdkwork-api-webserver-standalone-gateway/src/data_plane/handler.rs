@@ -1212,6 +1212,8 @@ async fn route_admitted_request(
             request.uri().query(),
             scheme.as_str(),
             &map_results,
+            listener_port,
+            &geoip_state,
         )
         .await
         {
@@ -1220,6 +1222,29 @@ async fn route_admitted_request(
             // location's `add_header` policy applies with the same status gating
             // (`always` fields are emitted on 401/403/503).
             Err(response) => {
+                let saved_error_context =
+                    (!selected.route.error_pages.is_empty()
+                        || !selected.virtual_host.error_pages.is_empty())
+                    .then(|| {
+                        (
+                            request.method().clone(),
+                            request_headers.clone(),
+                            request_query.clone(),
+                        )
+                    });
+                let response = apply_error_pages(
+                    &state,
+                    &generation,
+                    &selected,
+                    &authority,
+                    response,
+                    saved_error_context.as_ref(),
+                    &path,
+                    request_query.as_deref(),
+                    scheme.as_str(),
+                    &map_results,
+                )
+                .await;
                 return finalize_response_headers(
                     response,
                     &selected,
@@ -1273,6 +1298,8 @@ async fn route_admitted_request(
                 request.uri().query(),
                 scheme.as_str(),
                 &map_results,
+                listener_port,
+                &geoip_state,
             )
             .await
             {
@@ -2644,6 +2671,12 @@ struct LocationGateOutcome {
     limit_conn_lease: Option<super::limit_conn::ConnectionLease>,
 }
 
+enum AccessDenial {
+    Forbidden,
+    BasicChallenge(String),
+    Response(Response<Body>),
+}
+
 /// Run the nginx location-scoped gates: access rules, `auth_basic`,
 /// `limit_req`, `limit_conn`, and `secure_link`.
 ///
@@ -2655,7 +2688,7 @@ struct LocationGateOutcome {
 async fn apply_location_gates(
     state: &ListenerState,
     admitted: &mut super::request_gate::RequestAdmissionPermit,
-    generation: &RuntimeGeneration,
+    generation: &std::sync::Arc<RuntimeGeneration>,
     selected: &SelectedRoute<'_>,
     client_ip: IpAddr,
     version: Version,
@@ -2666,6 +2699,8 @@ async fn apply_location_gates(
     query: Option<&str>,
     scheme: &str,
     maps: &super::map_variables::MapResults,
+    listener_port: u16,
+    geoip: &GeoIpRequestState,
 ) -> Result<LocationGateOutcome, Response<Body>> {
     let mut path = requested_path.to_owned();
     if !selected.route.limit_req.is_empty()
@@ -2762,10 +2797,7 @@ async fn apply_location_gates(
     // A `limit_except`-limited method evaluates the block's own access rules
     // and `auth_basic` in place of the location's.
     let route = selected.route;
-    let limit_except = route
-        .limit_except
-        .as_ref()
-        .filter(|_| method_limited.cloned_inner());
+    let limit_except = route.limit_except.as_ref().filter(|block| block.limits(method.as_str()));
     let access_rules: &[sdkwork_webserver_core::AccessRuleConfig] = limit_except
         .and_then(|block| block.access.as_deref())
         .unwrap_or(&route.access);
@@ -2793,19 +2825,7 @@ async fn apply_location_gates(
             .metrics
             .record_request_rejection(RequestRejection::AccessDenied);
         if !satisfy_any {
-            return Err(access_denied_response(
-                state,
-                generation,
-                selected,
-                authority,
-                method,
-                headers,
-                &path,
-                query,
-                scheme,
-                maps,
-            )
-            .await);
+            return Err(access_denied_response());
         }
         denied = Some(AccessDenial::Forbidden);
     } else if satisfy_any && !access_rules.is_empty() {
@@ -2882,19 +2902,7 @@ async fn apply_location_gates(
     if !allowed {
         return Err(match denied.unwrap_or(AccessDenial::Forbidden) {
             AccessDenial::Forbidden => {
-                access_denied_response(
-                    state,
-                    generation,
-                    selected,
-                    authority,
-                    method,
-                    headers,
-                    &path,
-                    query,
-                    scheme,
-                    maps,
-                )
-                .await
+                access_denied_response()
             }
             AccessDenial::BasicChallenge(realm) => auth_basic_challenge_response(&realm),
             AccessDenial::Response(response) => response,
@@ -2905,6 +2913,10 @@ async fn apply_location_gates(
         error_page_saved,
         limit_conn_lease,
     })
+}
+
+fn access_denied_response() -> Response<Body> {
+    text_response(StatusCode::FORBIDDEN, "access denied\n")
 }
 
 /// Resolve the one-hop `try_files … @name;` internal redirect for a static

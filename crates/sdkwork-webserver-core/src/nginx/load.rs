@@ -285,11 +285,11 @@ server {
         let report = load_nginx_compat(&sites, "nginx-compat").expect("load");
         assert_eq!(
             report.ignored.len(),
-            3,
+            2,
             "every accepted-but-unenforced directive needs one diagnostic: {:?}",
             report.ignored
         );
-        for expected in ["proxy_read_timeout", "proxy_buffering", "gzip_comp_level"] {
+        for expected in ["proxy_buffering", "gzip_comp_level"] {
             assert!(
                 report.ignored.iter().any(|diagnostic| {
                     diagnostic.message.contains(expected) && diagnostic.path.contains("web.conf:")

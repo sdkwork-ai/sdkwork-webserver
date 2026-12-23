@@ -11,7 +11,7 @@
 | Compatibility profile | `http-core-v1` |
 | Nginx reference | `nginx 1.29.6` (nginx.org official 1.29.6 Linux package) |
 | Directive inventory | `specs/nginx-directive-inventory.json` - 744 directives, sha256 `28c70ea443c01288e876d912ab7bdfa8933a8a8ffa3bbc7e5c74de6584f29d15` |
-| Support catalog | `specs/nginx-directive-support.catalog.json` - sha256 `6fb71e55b5c7d241aae62b1691f9aa04f00d76ad828d0d4ca90c5f24af000140` |
+| Support catalog | `specs/nginx-directive-support.catalog.json` - sha256 `0813db2030c7591934574e12f7dc9eefd99862f9329809d7ecc407e0d1241c37` |
 | Catalog evidence revision | 2026-11-24 |
 | Decision model | 6 decisions (see legend); every inventory row appears exactly once |
 | Rows | 744 |
@@ -94,15 +94,15 @@ Every row has exactly one **decision**: `enforced`, `runtime-owned`, `security-d
 
 | Decision | Count | Share | Meaning |
 | --- | ---: | ---: | --- |
-| `enforced` | 400 | 53.8% | the Rust data plane executes the directive and committed evidence asserts the behavior it reaches |
+| `enforced` | 402 | 54.0% | the Rust data plane executes the directive and committed evidence asserts the behavior it reaches |
 | `runtime-owned` | 146 | 19.6% | the nginx value has no client-visible effect because the Rust runtime owns that subsystem by design |
 | `security-difference` | 17 | 2.3% | intentional stricter/safer behavior than nginx, justified by the declared security posture |
 | `behavior-gap` | 34 | 4.6% | the value is client-visible behavior the runtime does not produce yet; it is scheduled in the remaining wave-3 backlog |
 | `out-of-profile` | 5 | 0.7% | excluded from the declared http-core-v1 product profile (PRD section 4) and rejected in an active context |
-| `fail-closed` | 142 | 19.1% | rejected at materialization and not planned, because the feature is outside the declared required surface or unsafe without separate requirements |
+| `fail-closed` | 140 | 18.8% | rejected at materialization and not planned, because the feature is outside the declared required surface or unsafe without separate requirements |
 | **total** | **744** | **100%** | every inventory row appears exactly once |
 
-**Sum proof:** 400 + 146 + 17 + 34 + 5 + 142 = **744**. The generator fails closed if the sum is not
+**Sum proof:** 402 + 146 + 17 + 34 + 5 + 140 = **744**. The generator fails closed if the sum is not
 744, if any row is duplicated, or if a (`module`, `name`) pair is repeated.
 
 ### 1.2 Catalog Classification x Audit Decision
@@ -114,11 +114,11 @@ wave-3 backlog entries that are currently rejected.
 
 | Catalog classification | Rows | `enforced` | `runtime-owned` | `security-difference` | `behavior-gap` | `out-of-profile` | `fail-closed` |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `executable` | 400 | 400 | 0 | 0 | 0 | 0 | 0 |
+| `executable` | 402 | 402 | 0 | 0 | 0 | 0 | 0 |
 | `accepted-unenforced` | 170 | 0 | 146 | 17 | 7 | 0 | 0 |
-| `unsupported-fail-closed` | 169 | 0 | 0 | 0 | 27 | 0 | 142 |
+| `unsupported-fail-closed` | 167 | 0 | 0 | 0 | 27 | 0 | 140 |
 | `excluded` | 5 | 0 | 0 | 0 | 0 | 5 | 0 |
-| **total** | **744** | 400 | 146 | 17 | 34 | 5 | 142 |
+| **total** | **744** | 402 | 146 | 17 | 34 | 5 | 140 |
 
 ### 1.3 Wave Completion Status
 
@@ -162,17 +162,17 @@ them fails the gate.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `core` | 21 | 1 | 16 | 0 | 0 | 1 | 3 |
 | `events` | 20 | 0 | 18 | 0 | 0 | 0 | 2 |
-| `http` | 547 | 314 | 87 | 9 | 19 | 4 | 114 |
+| `http` | 547 | 316 | 87 | 9 | 19 | 4 | 112 |
 | `mail` | 51 | 36 | 3 | 0 | 12 | 0 | 0 |
 | `stream` | 105 | 49 | 22 | 8 | 3 | 0 | 23 |
-| **total** | **744** | 400 | 146 | 17 | 34 | 5 | 142 |
+| **total** | **744** | 402 | 146 | 17 | 34 | 5 | 140 |
 
 ### 1.5 Headline Findings
 
-1. **400 of 744 directives (53.8%) are executed by the Rust data plane today**, up from 79 at the first audit snapshot:
+1. **402 of 744 directives (54.0%) are executed by the Rust data plane today**, up from 79 at the first audit snapshot:
    Waves 1, 2, 2b, 3a, 3a-2, 3b, 4a, the upstream-protocol wave, the gRPC wave, the stream/OCSP wave, the CGI-transport wave, the rewrite/variable-engine wave, the mail waves, the uWSGI upstream-TLS wave, the CGI cache-family wave, the protocol response-policy wave, the bounded subrequest-engine wave, the stream-plane wave, the userid/browser-module wave, the HTTP/2 DATA-chunking + random_index wave, the GeoIP-module wave, the residual-closure wave, the temp-spool + connection-control wave, the mail client-certificate wave and the slice-module wave landed 318 directives. 146 more are deliberately runtime-owned (19.6%) and 17 are intentional, spec-justified security differences.
 2. **34 behavior-gap directives remain in the remaining backlog** (4.6% of the surface): HTTP/1 framing policy (1), OCSP dynamic fetch / refresh / verification (6), gRPC residual forms (6), uWSGI residual forms (7), mail rustls-unsupported TLS knobs (12), nginx Plus degradation/degrade modules (2).
-3. **147 of 744 directives (19.8%) are excluded or rejected, not silently emulated.** 5 are explicit PRD section 4 profile exclusions and 142 are fail-closed rejections outside the planned backlog.
+3. **145 of 744 directives (19.5%) are excluded or rejected, not silently emulated.** 5 are explicit PRD section 4 profile exclusions and 140 are fail-closed rejections outside the planned backlog.
 4. **The catalog's previously reported over-claims are resolved.** All 6
    evidence-citation mismatches were replaced with the stronger committed tests and
    all 11 "enforced typed key" migration actions now
@@ -422,7 +422,7 @@ One row per inventory directive, grouped by nginx group and module (the same gro
 | `keepalive_time` | http, http-location, http-server, http-upstream | accepted-unenforced | **runtime-owned** | runtime-owned: the imported nginx value has no effect; the equivalent runtime behavior must be configured explicitly. |
 | `keepalive_timeout` | http, http-location, http-server, http-upstream | accepted-unenforced | **runtime-owned** | runtime-owned: the nginx keepalive timeout is not applied from nginx.conf; the runtime owns connection lifetime. |
 | `large_client_header_buffers` | http, http-server | accepted-unenforced | **runtime-owned** | runtime-owned: the configured buffer sizing is ignored; the runtime owns bounded buffering. |
-| `limit_except` | http-location | unsupported-fail-closed | **fail-closed** | fail-closed: method-scoped ACL is outside the required V1 access-control surface (allow/deny + auth_basic execute); rejected. |
+| `limit_except` | http-location | executable | **enforced** | enforced: the value reaches `routes[].limitExcept`; evidence crates/sdkwork-webserver-core/src/nginx/mapping.rs::materializes_limit_except_and_satisfy. |
 | `limit_rate` | http, http-if, http-location, http-server | unsupported-fail-closed | **fail-closed** | fail-closed: per-connection bandwidth throttling is outside the declared rate-limit surface (limit_req/limit_conn execute). |
 | `limit_rate_after` | http, http-if, http-location, http-server | unsupported-fail-closed | **fail-closed** | fail-closed: per-connection bandwidth throttling is outside the declared rate-limit surface. |
 | `lingering_close` | http, http-location, http-server | accepted-unenforced | **runtime-owned** | runtime-owned: the imported nginx value has no effect; the equivalent runtime behavior must be configured explicitly. |
@@ -451,7 +451,7 @@ One row per inventory directive, grouped by nginx group and module (the same gro
 | `resolver` | http, http-location, http-server, http-upstream | accepted-unenforced | **runtime-owned** | runtime-owned: the nginx resolver configuration is not used; the runtime resolves hostnames itself. |
 | `resolver_timeout` | http, http-location, http-server, http-upstream | accepted-unenforced | **runtime-owned** | runtime-owned: the nginx resolver timeout is not applied. |
 | `root` | http, http-if, http-location, http-server | executable | **enforced** | enforced: the value reaches `virtualHosts[].routes[].resource.root`; evidence crates/sdkwork-webserver-core/tests/nginx_config_surface.rs::every_supported_directive_family_materializes. |
-| `satisfy` | http, http-location, http-server | unsupported-fail-closed | **fail-closed** | fail-closed: access-control composition (satisfy) is outside the covered access-control surface (allow/deny + auth_basic execute). |
+| `satisfy` | http, http-location, http-server | executable | **enforced** | enforced: the value reaches `routes[].satisfy`; evidence crates/sdkwork-webserver-core/src/nginx/mapping.rs::materializes_limit_except_and_satisfy. |
 | `send_lowat` | http, http-location, http-server | accepted-unenforced | **runtime-owned** | runtime-owned: the imported nginx value has no effect; the equivalent runtime behavior must be configured explicitly. |
 | `send_timeout` | http, http-location, http-server | accepted-unenforced | **runtime-owned** | runtime-owned: the configured timeout is ignored; the runtime enforces its own bounded timeout. |
 | `sendfile` | http, http-if, http-location, http-server | accepted-unenforced | **runtime-owned** | runtime-owned: the imported nginx value has no effect; the equivalent runtime behavior must be configured explicitly. |
@@ -2467,7 +2467,7 @@ One semantic caveat remains explicit rather than silently resolved:
 `importer.tomlSemantics` and the migration action says so.
 
 **C. Evidence grade (not an over-claim).** 29 of the
-400 executable rows cite only the generic
+402 executable rows cite only the generic
 `every_supported_directive_family_materializes` case. That case does assert the
 normalized fields per surface case, so it is mapping evidence, not end-to-end behavioral
 evidence. Behavioral proof for those directives rests on the
@@ -2478,7 +2478,7 @@ executable row has a behavioral test.
 
 ### 4.4 Decision Consistency Check
 
-Consistent: `executable` <=> `enforced` in both directions (400 <=> 400). Every completed-wave directive is executable and every executable directive is enforced.
+Consistent: `executable` <=> `enforced` in both directions (402 <=> 402). Every completed-wave directive is executable and every executable directive is enforced.
 
 ## 5. Why Full Nginx Parity Is Not A Coherent Target
 
@@ -2486,17 +2486,17 @@ Consistent: `executable` <=> `enforced` in both directions (400 <=> 400). Every 
 
 | Bucket | Directives | Share of 744 |
 | --- | ---: | ---: |
-| `enforced` (actually nginx-compatible behavior) | 400 | 53.8% |
+| `enforced` (actually nginx-compatible behavior) | 402 | 54.0% |
 | `security-difference` (intentionally not nginx) | 17 | 2.3% |
 | `behavior-gap` (planned toward compatibility) | 34 | 4.6% |
 | `runtime-owned` (deliberately not nginx value) | 146 | 19.6% |
 | `out-of-profile` (PRD section 4 exclusion) | 5 | 0.7% |
-| `fail-closed` (rejected, not planned) | 142 | 19.1% |
+| `fail-closed` (rejected, not planned) | 140 | 18.8% |
 
-293 of 744 directives (39.4%) are
+291 of 744 directives (39.1%) are
 **not** nginx-behavior compatibility surface by design: the Rust runtime owns the value
 (process model, event loop, buffers, timeouts, TLS policy, logging, upstream policy) or the
-feature is explicitly rejected. The compatibility program is the 400 executed directives plus the 34 planned backlog; full parity would still have to add every rejected and excluded
+feature is explicitly rejected. The compatibility program is the 402 executed directives plus the 34 planned backlog; full parity would still have to add every rejected and excluded
 feature below.
 
 ### 5.2 Out-Of-Profile Groups (5 directives)
@@ -2563,10 +2563,10 @@ caveats stay explicit: the runtime ships no GeoLite/GeoIP2 data and never downlo
 5-case geoip-differential is a variable-plumbing proxy differential because the oracle
 nginx build lacks the GeoIP modules - it is not a true GeoIP-result differential.
 
-### 5.3 Fail-Closed Groups (142 directives, top modules)
+### 5.3 Fail-Closed Groups (140 directives, top modules)
 
 - `ngx_http_proxy_module` - 31 directive(s)
-- `ngx_http_core_module` - 16 directive(s)
+- `ngx_http_core_module` - 14 directive(s)
 - `ngx_stream_ssl_module` - 14 directive(s)
 - `ngx_http_ssl_module` - 12 directive(s)
 - `ngx_http_v3_module` - 8 directive(s)

@@ -6008,6 +6008,7 @@ dependencies = [
  "sdkwork-deploy-contract",
  "sdkwork-iam-web-adapter",
  "sdkwork-routes-deploy-common",
+ "sdkwork-utils-rust",
  "sdkwork-web-axum",
  "sdkwork-web-core",
  "serde",

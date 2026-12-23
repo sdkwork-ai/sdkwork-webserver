@@ -55,19 +55,18 @@ impl Predicate for NginxGzipPredicate {
     where
         B: HttpBody,
     {
-        let generation = self.runtime.current();
         // Server-level nginx `gzip` overrides the app-wide policy when the
         // matched virtual host declares one.
-        let override_compression = response
+        let facts = response.extensions().get::<GzipRequestFacts>();
+        if let Some(gzip) = response
             .extensions()
             .get::<CompressionOverride>()
-            .and_then(|override_value| override_value.0.clone());
-        let gzip = match &override_compression {
-            Some(resolved) => resolved,
-            None => &generation.app.config().gzip,
-        };
-        let facts = response.extensions().get::<GzipRequestFacts>();
-        response_is_compressible(response, gzip, facts)
+            .and_then(|policy| policy.0.as_ref())
+        {
+            return response_is_compressible(response, gzip, facts);
+        }
+        let generation = self.runtime.current();
+        response_is_compressible(response, &generation.app.config().gzip, facts)
     }
 }
 
@@ -85,12 +84,10 @@ where
     if !gzip.enabled {
         return false;
     }
-    if response.status().is_informational()
-        || response.status() == StatusCode::NO_CONTENT
-        || response.status() == StatusCode::NOT_MODIFIED
-        || response.status() == StatusCode::PARTIAL_CONTENT
-        || response.status() == StatusCode::SWITCHING_PROTOCOLS
-    {
+    if !matches!(
+        response.status(),
+        StatusCode::OK | StatusCode::FORBIDDEN | StatusCode::NOT_FOUND
+    ) {
         return false;
     }
     if response.headers().contains_key(header::CONTENT_ENCODING) {
@@ -273,27 +270,19 @@ pub(crate) fn accepts_gzip(header: Option<&HeaderValue>) -> bool {
 }
 
 fn content_type_matches(content_type: &str, configured: &[String]) -> bool {
-    let media = content_type
-        .split(';')
-        .next()
-        .unwrap_or(content_type)
-        .trim()
-        .to_ascii_lowercase();
-    if media.is_empty() {
-        return false;
+    // nginx's `gzip_types *` includes responses without a Content-Type as well
+    // as every declared media type.
+    if configured.iter().any(|entry| entry.trim() == "*") {
+        return true;
     }
+    let media = content_type.split_once(';').map_or(content_type, |(mime, _)| mime).trim();
     // nginx always compresses text/html when gzip is on.
-    if media == "text/html" {
+    if media.eq_ignore_ascii_case("text/html") {
         return true;
     }
     configured.iter().any(|entry| {
-        let expected = entry
-            .split(';')
-            .next()
-            .unwrap_or(entry)
-            .trim()
-            .to_ascii_lowercase();
-        !expected.is_empty() && media == expected
+        let expected = entry.split_once(';').map_or(entry.as_str(), |(mime, _)| mime).trim();
+        expected == "*" || (!media.is_empty() && media.eq_ignore_ascii_case(expected))
     })
 }
 
@@ -406,6 +395,29 @@ mod tests {
             "image/png",
             &["image/svg+xml".to_owned()]
         ));
+    }
+
+    #[test]
+    fn gzip_types_supports_wildcard_and_case_insensitive_media() {
+        assert!(content_type_matches("image/png", &["*".into()]));
+        assert!(content_type_matches("", &["*".into()]));
+        assert!(!content_type_matches("", &["".into()]));
+        assert!(content_type_matches("Text/HTML", &[]));
+        assert!(content_type_matches("TEXT/css; charset=UTF-8", &["text/CSS".into()]));
+    }
+
+    #[test]
+    fn gzip_status_filter_matches_nginx() {
+        let config = gzip_config();
+        for status in [200, 201, 204, 206, 301, 304, 400, 403, 404, 500] {
+            let mut response = response_with_etag();
+            *response.status_mut() = StatusCode::from_u16(status).unwrap();
+            assert_eq!(
+                super::response_is_compressible(&response, &config, None),
+                matches!(status, 200 | 403 | 404),
+                "status {status}"
+            );
+        }
     }
 
     #[test]

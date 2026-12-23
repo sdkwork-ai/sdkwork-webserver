@@ -6391,6 +6391,7 @@ server {{
         "<!doctype html><title>not-found</title>\n"
     );
 
+
     let served = client
         .get(format!("{base}/hello.txt"))
         .header("host", "test.localhost")
@@ -6434,6 +6435,55 @@ server {{
         "nginx's limit_req rejection carries no Retry-After"
     );
 
+    stop_data_plane(shutdown_tx, task).await;
+}
+
+#[tokio::test]
+async fn access_phase_forbidden_response_uses_error_page_mapping() {
+    let directory = TempDir::new().expect("temp directory");
+    let public = directory.path().join("public");
+    fs::create_dir_all(&public).expect("create public root");
+    fs::write(public.join("denied.html"), b"mapped forbidden\n").expect("write error page");
+    let port = available_port();
+    let public_directive = public.to_string_lossy().replace('\\', "/");
+    let config = directory.path().join("edge-nginx.conf");
+    fs::write(
+        &config,
+        format!(
+            r#"
+server {{
+    listen 127.0.0.1:{port};
+    server_name test.localhost;
+    root {public_directive};
+    error_page 403 /denied.html;
+    location /blocked/ {{ deny all; }}
+    location / {{ try_files $uri $uri/ =404; }}
+}}
+"#
+        ),
+    )
+    .expect("write nginx config");
+
+    let (shutdown_tx, task) = spawn_data_plane_from_nginx(&config);
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .expect("client");
+    let base = format!("http://127.0.0.1:{port}");
+    wait_for_http(&client, &base, "test.localhost").await;
+
+    let response = client
+        .get(format!("{base}/blocked/secret.txt"))
+        .header("host", "test.localhost")
+        .send()
+        .await
+        .expect("forbidden request");
+    assert_eq!(response.status(), reqwest::StatusCode::FORBIDDEN);
+    assert_eq!(
+        response.text().await.expect("read mapped forbidden body"),
+        "mapped forbidden\n"
+    );
     stop_data_plane(shutdown_tx, task).await;
 }
 

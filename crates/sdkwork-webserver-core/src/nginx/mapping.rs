@@ -2878,7 +2878,9 @@ impl<'a> Mapper<'a> {
                             "gzip_types requires at least one MIME type",
                         ));
                     }
-                    server_gzip_types = Some(child.args.clone());
+                    server_gzip_types
+                        .get_or_insert_with(Vec::new)
+                        .extend_from_slice(&child.args);
                 }
                 "gzip_min_length" => {
                     let Some(value) = child.args.first() else {
@@ -4435,7 +4437,10 @@ impl<'a> Mapper<'a> {
                             "gzip_types requires at least one MIME type",
                         ));
                     }
-                    extras.gzip_types = Some(child.args.clone());
+                    extras
+                        .gzip_types
+                        .get_or_insert_with(Vec::new)
+                        .extend_from_slice(&child.args);
                 }
                 "gzip_min_length" => {
                     let Some(value) = child.args.first() else {
@@ -6395,7 +6400,7 @@ impl<'a> Mapper<'a> {
                 "gzip_types requires at least one MIME type",
             ));
         }
-        self.gzip_types = directive.args.clone();
+        self.gzip_types.extend_from_slice(&directive.args);
         Ok(())
     }
 
@@ -17274,7 +17279,7 @@ stream {{
         let host = &config.virtual_hosts[0];
         assert!(host.routes[0].auth_basic.is_some());
         assert_eq!(host.routes[0].limit_req.len(), 1);
-        assert_eq!(host.routes[1].access.len(), 2);
+        assert_eq!(host.routes[1].access.len(), 3);
         assert_eq!(config.streams.len(), 2);
         assert!(config.streams[0].proxy_protocol);
         assert_eq!(
@@ -19333,6 +19338,59 @@ server {
             "server { listen 80; server_name x.example.test; location / { charset_map utf-8 windows-1251 { } return 200 \"ok\"; } }",
         )
         .expect("charset_map stays accepted-unenforced");
+    }
+
+    #[test]
+    fn materializes_limit_except_and_satisfy() {
+        let config = materialize(
+            r#"server {
+                listen 80;
+                server_name methods.example.test;
+                root /srv/www;
+                satisfy any;
+                location /read/ { limit_except GET { deny all; } }
+                location /other/ { satisfy all; }
+            }"#,
+        )
+        .expect("materialize method policy");
+        let routes = &config.virtual_hosts[0].routes;
+        let route = |path: &str| routes.iter().find(|r| r.route_match.path == path).unwrap();
+        assert_eq!(route("/read/").satisfy, crate::config::SatisfyMode::Any);
+        assert_eq!(route("/other/").satisfy, crate::config::SatisfyMode::All);
+        let block = route("/read/").limit_except.as_ref().unwrap();
+        assert!(!block.limits("GET"));
+        assert!(!block.limits("HEAD"));
+        assert!(block.limits("POST"));
+        assert!(block.access.as_ref().is_some_and(|rules| !rules.is_empty()));
+    }
+
+    #[test]
+    fn repeated_gzip_types_accumulate_only_within_their_scope() {
+        let config = materialize(
+            r#"gzip on;
+            gzip_types application/xml;
+            gzip_types application/json;
+            server {
+                listen 80;
+                server_name types.example.test;
+                root /srv/www;
+                gzip_types text/plain;
+                gzip_types text/css;
+                location /files/ { gzip_types image/svg+xml; gzip_types *; }
+            }"#,
+        )
+        .expect("materialize gzip types");
+        assert_eq!(config.gzip.types, ["application/xml", "application/json"]);
+        let host = &config.virtual_hosts[0];
+        let types = &host.compression.as_ref().unwrap().types;
+        assert!(types.iter().any(|t| t == "text/plain"));
+        assert!(types.iter().any(|t| t == "text/css"));
+        assert!(!types.iter().any(|t| t == "application/xml"));
+        let files = host.routes.iter().find(|r| r.route_match.path == "/files/").unwrap();
+        let types = &files.compression.as_ref().unwrap().types;
+        assert!(types.iter().any(|t| t == "image/svg+xml"));
+        assert!(types.iter().any(|t| t == "*"));
+        assert!(!types.iter().any(|t| t == "text/plain"));
     }
 
     #[test]

@@ -9039,10 +9039,23 @@
         "http-location"
       ],
       "grammar": "1+",
-      "supportedContexts": [],
-      "classification": "unsupported-fail-closed",
+      "supportedContexts": [
+        "http-location"
+      ],
+      "classification": "executable",
       "risk": "low",
-      "diagnostics": "unsupported nginx directive in an active Rust context; the Rust engine fails closed with a source-mapped diagnostic"
+      "runtimeField": "routes[].limitExcept",
+      "evidence": [
+        {
+          "file": "crates/sdkwork-webserver-core/src/nginx/mapping.rs",
+          "test": "materializes_limit_except_and_satisfy"
+        }
+      ],
+      "importer": {
+        "mapped": false,
+        "tomlKey": "limit_except",
+        "reason": "the importer does not lower limit_except blocks into typed TOML"
+      }
     },
     {
       "id": "http:limit_rate",
@@ -12610,10 +12623,24 @@
         "http-server"
       ],
       "grammar": "1",
-      "supportedContexts": [],
-      "classification": "unsupported-fail-closed",
+      "supportedContexts": [
+        "http-location",
+        "http-server"
+      ],
+      "classification": "executable",
       "risk": "low",
-      "diagnostics": "unsupported nginx directive in an active Rust context; the Rust engine fails closed with a source-mapped diagnostic"
+      "runtimeField": "routes[].satisfy",
+      "evidence": [
+        {
+          "file": "crates/sdkwork-webserver-core/src/nginx/mapping.rs",
+          "test": "materializes_limit_except_and_satisfy"
+        }
+      ],
+      "importer": {
+        "mapped": false,
+        "tomlKey": "satisfy",
+        "reason": "the importer does not lower satisfy directives into typed TOML"
+      }
     },
     {
       "id": "http:scgi_bind",

@@ -1093,13 +1093,11 @@ const FAIL_CLOSED_BY_ID = new Map([
   ['http:client_body_temp_path', 'the runtime owns bounded body buffering and temp-path policy; rejected.'],
   ['http:early_hints', '103 Early Hints is not implemented in the covered HTTP surface.'],
   ['http:keepalive_min_timeout', 'connection lifetime is owned by the runtime keep-alive policy; the nginx minimum is rejected.'],
-  ['http:limit_except', 'method-scoped ACL is outside the required V1 access-control surface (allow/deny + auth_basic execute); rejected.'],
   ['http:limit_rate', 'per-connection bandwidth throttling is outside the declared rate-limit surface (limit_req/limit_conn execute).'],
   ['http:limit_rate_after', 'per-connection bandwidth throttling is outside the declared rate-limit surface.'],
   ['http:open_file_cache_errors', 'the runtime owns static-file cache/open policy; rejected.'],
   ['http:open_file_cache_events', 'the runtime owns static-file cache/open policy; rejected.'],
   ['http:post_action', 'post-request subrequest hooks are outside the bounded rewrite/route state machine.'],
-  ['http:satisfy', 'access-control composition (satisfy) is outside the covered access-control surface (allow/deny + auth_basic execute).'],
   ['http:subrequest_output_buffer_size', 'subrequest output buffering is outside the bounded response pipeline.'],
 ]);
 

@@ -619,6 +619,7 @@ async fn ensure_deploy_application(
     let backend_context = DeployBackendRequestContext {
         operator_id: None,
         tenant_id: Some(tenant),
+        organization_id: None,
     };
     if let Err(error) = DeployBackendApi::retry_app_identity_provisioning(
         service.as_ref(),

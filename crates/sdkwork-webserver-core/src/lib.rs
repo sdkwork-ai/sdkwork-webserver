@@ -58,7 +58,7 @@ pub use config::{
     ResolverConfig, ResourceConfig, ResourcePressureConfig, ResourceSampleFailurePolicy,
     RewriteApplyError, RewriteFlag, RewriteOutcome, RewriteParseError, RewritePhaseOpConfig,
     RewriteRuleConfig, RouteConfig, RouteMatchConfig, RoutePathType, SecureLinkFailure,
-    SecureLinkMode, SecurityHeadersConfig, SelectedRoute, StreamProtocol, StreamServerConfig,
+    SecureLinkMode, SecurityHeadersConfig, SelectedRoute, SatisfyMode, StreamProtocol, StreamServerConfig,
     StreamTargetConfig, StreamTlsMode, StreamVariableFacts, StrictTransportSecurityConfig,
     SubFilterConfig, SubFilterRule, TlsCertificateResolution, TlsPolicyConfig, TlsVersion,
     TomlConfigSource, TrustedProxyConfig, TrustedProxyHeader, UpstreamActiveHealthConfig,
