@@ -1431,9 +1431,9 @@ def case_deny_all(ctx: Context) -> None:
     expect(response.status == 403, f"status {response.status}")
 
 
-def case_unmatched_rule_denies(ctx: Context) -> None:
+def case_unmatched_rule_allowed(ctx: Context) -> None:
     response = http(ctx.main, "/mixed/x", host="filters.example.com")
-    expect(response.status == 403, f"status {response.status}")
+    expect(response.status == 200, f"status {response.status}")
 
 
 def case_auth_basic(ctx: Context) -> None:
@@ -1683,7 +1683,7 @@ CASES: list[tuple[str, object]] = [
     ("filters.limit-conn-503", case_limit_conn),
     ("filters.allow-deny-allowed", case_allow_deny_allowed),
     ("filters.deny-all", case_deny_all),
-    ("filters.unmatched-rule-denies", case_unmatched_rule_denies),
+    ("filters.unmatched-rule-allowed", case_unmatched_rule_allowed),
     ("filters.auth-basic", case_auth_basic),
     ("tls.sni-certificate-selection", case_tls_sni_certificate_selection),
     ("tls.http2-alpn-settings", case_http2_alpn_settings),

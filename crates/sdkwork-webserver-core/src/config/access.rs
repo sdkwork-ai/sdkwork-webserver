@@ -10,6 +10,8 @@ use super::model::{AccessAction, AccessRuleConfig};
 pub enum AccessDecision {
     Allow,
     Deny,
+    /// nginx's `NGX_DECLINED`: no rule matched, so this module has no opinion.
+    Declined,
 }
 
 /// nginx `allow`/`deny` semantics as executed by the **stream** access phase:
@@ -21,25 +23,20 @@ pub fn evaluate_access_first_match_allow(
     client_ip: IpAddr,
     rules: &[AccessRuleConfig],
 ) -> AccessDecision {
-    for rule in rules {
-        if access_rule_matches(client_ip, rule) {
-            return match rule.action {
-                AccessAction::Allow => AccessDecision::Allow,
-                AccessAction::Deny => AccessDecision::Deny,
-            };
-        }
+    match evaluate_access(client_ip, rules) {
+        AccessDecision::Declined => AccessDecision::Allow,
+        decision => decision,
     }
-    AccessDecision::Allow
 }
 
 /// Evaluate ordered allow/deny rules (nginx HTTP access module).
 ///
-/// Rules are checked in sequence until the first match. When any rule is
-/// present and none match, access is denied (the runtime's fail-closed HTTP
-/// default). An empty rule list means the access module is inactive (allow).
+/// Rules are checked in sequence until the first match. No match returns
+/// [`AccessDecision::Declined`], leaving policy composition to the access
+/// phase. An empty rule list is also declined: the module has no opinion.
 pub fn evaluate_access(client_ip: IpAddr, rules: &[AccessRuleConfig]) -> AccessDecision {
     if rules.is_empty() {
-        return AccessDecision::Allow;
+        return AccessDecision::Declined;
     }
     for rule in rules {
         if access_rule_matches(client_ip, rule) {
@@ -49,7 +46,7 @@ pub fn evaluate_access(client_ip: IpAddr, rules: &[AccessRuleConfig]) -> AccessD
             };
         }
     }
-    AccessDecision::Deny
+    AccessDecision::Declined
 }
 
 fn access_rule_matches(client_ip: IpAddr, rule: &AccessRuleConfig) -> bool {
@@ -91,9 +88,9 @@ mod tests {
     }
 
     #[test]
-    fn empty_rules_allow() {
+    fn empty_rules_decline() {
         let ip = IpAddr::V4(Ipv4Addr::new(1, 2, 3, 4));
-        assert_eq!(evaluate_access(ip, &[]), AccessDecision::Allow);
+        assert_eq!(evaluate_access(ip, &[]), AccessDecision::Declined);
     }
 
     #[test]
@@ -106,10 +103,10 @@ mod tests {
     }
 
     #[test]
-    fn unmatched_with_rules_denies() {
+    fn unmatched_with_rules_declines() {
         let ip = IpAddr::V4(Ipv4Addr::new(1, 2, 3, 4));
         let rules = vec![allow("10.0.0.0/8")];
-        assert_eq!(evaluate_access(ip, &rules), AccessDecision::Deny);
+        assert_eq!(evaluate_access(ip, &rules), AccessDecision::Declined);
     }
 
     #[test]

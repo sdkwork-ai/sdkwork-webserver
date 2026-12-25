@@ -2814,22 +2814,30 @@ async fn apply_location_gates(
     let mut denied: Option<AccessDenial> = None;
     // The access module has no opinion when no rule is declared; an empty
     // list therefore never satisfies `satisfy any`.
-    if !access_rules.is_empty()
-        && evaluate_access(client_ip, access_rules) == AccessDecision::Deny
-    {
-        if let Some(response) = classify_request(state, admitted, false, version) {
-            return Err(response);
+    if !access_rules.is_empty() {
+        match evaluate_access(client_ip, access_rules) {
+            AccessDecision::Allow => {
+                if satisfy_any {
+                    allowed = true;
+                }
+            }
+            AccessDecision::Deny => {
+                if let Some(response) = classify_request(state, admitted, false, version) {
+                    return Err(response);
+                }
+                state
+                    .runtime
+                    .metrics
+                    .record_request_rejection(RequestRejection::AccessDenied);
+                if !satisfy_any {
+                    return Err(access_denied_response());
+                }
+                denied = Some(AccessDenial::Forbidden);
+            }
+            // No matching rule is not a successful allow under `satisfy any`;
+            // another configured access handler must still decide the request.
+            AccessDecision::Declined => {}
         }
-        state
-            .runtime
-            .metrics
-            .record_request_rejection(RequestRejection::AccessDenied);
-        if !satisfy_any {
-            return Err(access_denied_response());
-        }
-        denied = Some(AccessDenial::Forbidden);
-    } else if satisfy_any && !access_rules.is_empty() {
-        allowed = true;
     }
     if !allowed {
         if let Some(auth_basic) = auth_basic {
@@ -2899,14 +2907,14 @@ async fn apply_location_gates(
             }
         }
     }
-    if !allowed {
-        return Err(match denied.unwrap_or(AccessDenial::Forbidden) {
-            AccessDenial::Forbidden => {
-                access_denied_response()
-            }
-            AccessDenial::BasicChallenge(realm) => auth_basic_challenge_response(&realm),
-            AccessDenial::Response(response) => response,
-        });
+    if satisfy_any && !allowed {
+        if let Some(denial) = denied {
+            return Err(match denial {
+                AccessDenial::Forbidden => access_denied_response(),
+                AccessDenial::BasicChallenge(realm) => auth_basic_challenge_response(&realm),
+                AccessDenial::Response(response) => response,
+            });
+        }
     }
     Ok(LocationGateOutcome {
         path,

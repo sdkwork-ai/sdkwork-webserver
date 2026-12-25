@@ -6487,6 +6487,179 @@ server {{
     stop_data_plane(shutdown_tx, task).await;
 }
 
+#[tokio::test]
+async fn access_phase_allows_explicitly_matched_and_declined_rules() {
+    let directory = TempDir::new().expect("temp directory");
+    let public = directory.path().join("public");
+    fs::create_dir_all(public.join("explicit")).expect("create explicit root");
+    fs::create_dir_all(public.join("unmatched")).expect("create unmatched root");
+    fs::write(public.join("explicit/x"), b"explicit-allow\n").expect("write explicit body");
+    fs::write(public.join("unmatched/x"), b"declined-passes\n").expect("write declined body");
+    let port = available_port();
+    let public_directive = public.to_string_lossy().replace('\\', "/");
+    let config = directory.path().join("edge-nginx.conf");
+    fs::write(
+        &config,
+        format!(
+            r#"
+server {{
+    listen 127.0.0.1:{port};
+    server_name test.localhost;
+    root {public_directive};
+    location /explicit/ {{ allow 127.0.0.0/8; }}
+    location /unmatched/ {{ allow 192.168.0.0/16; }}
+    location /denied/ {{ deny all; }}
+}}
+"#
+        ),
+    )
+    .expect("write nginx config");
+
+    let (shutdown_tx, task) = spawn_data_plane_from_nginx(&config);
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .expect("client");
+    let base = format!("http://127.0.0.1:{port}");
+    wait_for_http(&client, &base, "test.localhost").await;
+
+    for (path, expected_body) in [
+        ("/explicit/x", "explicit-allow\n"),
+        ("/unmatched/x", "declined-passes\n"),
+    ] {
+        let response = client
+            .get(format!("{base}{path}"))
+            .header("host", "test.localhost")
+            .send()
+            .await
+            .expect("access request");
+        assert_eq!(response.status(), reqwest::StatusCode::OK, "{path}");
+        assert_eq!(response.text().await.expect("access body"), expected_body, "{path}");
+    }
+    let denied = client
+        .get(format!("{base}/denied/x"))
+        .header("host", "test.localhost")
+        .send()
+        .await
+        .expect("denied request");
+    assert_eq!(denied.status(), reqwest::StatusCode::FORBIDDEN);
+
+    stop_data_plane(shutdown_tx, task).await;
+}
+
+#[tokio::test]
+async fn satisfy_composes_access_rules_and_basic_auth_like_nginx() {
+    let directory = TempDir::new().expect("temp directory");
+    let public = directory.path().join("public");
+    for (folder, body) in [
+        ("any-acl", b"any-acl-ok\n".as_slice()),
+        ("any-basic", b"any-basic-ok\n".as_slice()),
+        ("any-deny", b"any-deny-ok\n".as_slice()),
+        ("all-both", b"all-both-ok\n".as_slice()),
+    ] {
+        let folder = public.join(folder);
+        fs::create_dir_all(&folder).expect("create auth route root");
+        fs::write(folder.join("x"), body).expect("write protected body");
+    }
+    let htpasswd = directory.path().join("users.htpasswd");
+    let hash = sdkwork_webserver_core::apr1_hash("secret", "testsalt");
+    fs::write(&htpasswd, format!("alice:{hash}\n")).expect("write htpasswd");
+    let port = available_port();
+    let public_directive = public.to_string_lossy().replace('\\', "/");
+    let users_directive = htpasswd.to_string_lossy().replace('\\', "/");
+    let config = directory.path().join("edge-nginx.conf");
+    fs::write(
+        &config,
+        format!(
+            r#"
+server {{
+    listen 127.0.0.1:{port};
+    server_name test.localhost;
+    root {public_directive};
+    location /any-acl/ {{
+        satisfy any;
+        allow 127.0.0.0/8;
+        auth_basic "Restricted";
+        auth_basic_user_file {users_directive};
+    }}
+    location /any-basic/ {{
+        satisfy any;
+        allow 192.168.0.0/16;
+        auth_basic "Restricted";
+        auth_basic_user_file {users_directive};
+    }}
+    location /any-deny/ {{
+        satisfy any;
+        deny all;
+        auth_basic "Restricted";
+        auth_basic_user_file {users_directive};
+    }}
+    location /all-both/ {{
+        allow 127.0.0.0/8;
+        auth_basic "Restricted";
+        auth_basic_user_file {users_directive};
+    }}
+}}
+"#
+        ),
+    )
+    .expect("write nginx config");
+
+    let (shutdown_tx, task) = spawn_data_plane_from_nginx(&config);
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(std::time::Duration::from_secs(3))
+        .build()
+        .expect("client");
+    let base = format!("http://127.0.0.1:{port}");
+    wait_for_http(&client, &base, "test.localhost").await;
+    let request = |path: &str, credentials: Option<&str>| {
+        let client = client.clone();
+        let url = format!("{base}{path}");
+        let credentials = credentials.map(str::to_owned);
+        async move {
+            let mut builder = client.get(url).header("host", "test.localhost");
+            if let Some(credentials) = credentials {
+                builder = builder.header("authorization", credentials);
+            }
+            builder.send().await.expect("access request")
+        }
+    };
+
+    let acl_allowed = request("/any-acl/x", None).await;
+    assert_eq!(acl_allowed.status(), reqwest::StatusCode::OK);
+    assert_eq!(acl_allowed.text().await.expect("body"), "any-acl-ok\n");
+
+    let unmatched = request("/any-basic/x", None).await;
+    assert_eq!(
+        unmatched.status(),
+        reqwest::StatusCode::UNAUTHORIZED,
+        "an unmatched access rule must not satisfy satisfy-any"
+    );
+    let authorized = format!(
+        "Basic {}",
+        base64::Engine::encode(&base64::engine::general_purpose::STANDARD, "alice:secret")
+    );
+    let basic_allowed = request("/any-basic/x", Some(&authorized)).await;
+    assert_eq!(basic_allowed.status(), reqwest::StatusCode::OK);
+    assert_eq!(basic_allowed.text().await.expect("body"), "any-basic-ok\n");
+
+    let basic_beats_access_deny = request("/any-deny/x", None).await;
+    assert_eq!(basic_beats_access_deny.status(), reqwest::StatusCode::UNAUTHORIZED);
+    let deny_overridden = request("/any-deny/x", Some(&authorized)).await;
+    assert_eq!(deny_overridden.status(), reqwest::StatusCode::OK);
+    assert_eq!(deny_overridden.text().await.expect("body"), "any-deny-ok\n");
+
+    let satisfy_all_requires_auth = request("/all-both/x", None).await;
+    assert_eq!(satisfy_all_requires_auth.status(), reqwest::StatusCode::UNAUTHORIZED);
+    let all_allowed = request("/all-both/x", Some(&authorized)).await;
+    assert_eq!(all_allowed.status(), reqwest::StatusCode::OK);
+    assert_eq!(all_allowed.text().await.expect("body"), "all-both-ok\n");
+
+    stop_data_plane(shutdown_tx, task).await;
+}
+
 fn two_listener_config(port_a: u16, port_b: u16, body: &str) -> Value {
     let mut config = base_config(
         port_a,
