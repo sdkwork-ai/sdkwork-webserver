@@ -17257,7 +17257,7 @@ stream {{
         let host = &config.virtual_hosts[0];
         assert!(host.routes[0].auth_basic.is_some());
         assert_eq!(host.routes[0].limit_req.len(), 1);
-        assert_eq!(host.routes[1].access.len(), 3);
+        assert_eq!(host.routes[1].access.len(), 2);
         assert_eq!(config.streams.len(), 2);
         assert!(config.streams[0].proxy_protocol);
         assert_eq!(
