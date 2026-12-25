@@ -4714,16 +4714,16 @@ impl<'a> Mapper<'a> {
                 }
             }
         }
-        // nginx's access module allows a peer that matches no rule: a
-        // location without rules inherits the server list, and a location with
-        // its own rules replaces it (the two are never concatenated). The
-        // typed plane keeps its fail-closed default, so every materialized
-        // list carries nginx's outcome as an explicit terminal `allow all`.
-        extras.access = with_nginx_access_default(if location_access.is_empty() {
+        // A location without rules inherits the server list, and a location
+        // with its own rules replaces it. Do not append a synthetic `allow all`:
+        // an unmatched rule is NGX_DECLINED, which is not an explicit permit
+        // for satisfy-any. The access phase composes that outcome with the
+        // other authentication modules.
+        extras.access = if location_access.is_empty() {
             inherited_access.to_vec()
         } else {
             location_access
-        });
+        };
         extras.satisfy_any = location_satisfy_any.or(Some(inherited_satisfy_any));
         extras.limit_req = if location_limit_req.is_empty() {
             inherited_limit_req.to_vec()
@@ -4892,7 +4892,7 @@ impl<'a> Mapper<'a> {
         if let Some(block) = limit_except {
             let mut value = json!({ "methods": block.methods });
             if !block.access.is_empty() {
-                value["access"] = Value::Array(with_nginx_access_default(block.access));
+                value["access"] = Value::Array(block.access);
             }
             if block.auth_off {
                 value["authBasicOff"] = Value::Bool(true);
@@ -16249,28 +16249,6 @@ fn parse_satisfy(directive: &NginxDirective) -> Result<bool, NginxConfigError> {
             format!("satisfy accepts all|any, found `{other}`"),
         )),
     }
-}
-
-/// Carry nginx's access-module outcome for a peer that matches no rule
-/// (allowed: the handler declines and the access phase passes) as an explicit
-/// terminal `allow all`. The typed plane keeps its fail-closed default in
-/// [`crate::config::access::evaluate_access`], so the materialized rule list
-/// states the nginx semantics itself.
-fn with_nginx_access_default(mut rules: Vec<Value>) -> Vec<Value> {
-    let terminal_allow_all = rules.last().is_some_and(|rule| {
-        rule.get("action").and_then(Value::as_str) == Some("allow")
-            && rule
-                .get("network")
-                .and_then(Value::as_str)
-                .is_some_and(|network| network.eq_ignore_ascii_case("all"))
-    });
-    if !rules.is_empty() && !terminal_allow_all {
-        rules.push(json!({
-            "action": "allow",
-            "network": "all",
-        }));
-    }
-    rules
 }
 
 /// Parse nginx time suffixes (`10s`, `5m`, `1h`, `1d`) into whole seconds.
