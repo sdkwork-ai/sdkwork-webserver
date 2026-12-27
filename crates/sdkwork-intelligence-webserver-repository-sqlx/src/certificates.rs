@@ -51,13 +51,10 @@ impl WebRepository {
             ));
         }
         let (_page, page_size, offset) = pagination(page, page_size)?;
-        // The filtered total is computed in the page query itself
-        // (`COUNT(*) OVER ()`), so the expensive dual-EXISTS predicate runs
-        // once per page instead of twice. An empty page (offset beyond the
-        // end) yields no window value and falls back to the standalone
-        // COUNT below. The fetch is `page_size + 1` so the page-one response
-        // can carry an exact `has_more` and mint the keyset continuation the
-        // client must use beyond this page.
+        // Page one reads `page_size + 1` rows directly (no filtered total count
+        // and no window over the matching set), so the dual-EXISTS filter runs
+        // once and `has_more` plus the keyset continuation are derived from the
+        // page itself. Deeper pages must use the cursor contract.
         let fetch_size = i64::from(page_size) + 1;
         let rows = sqlx::query(audited_sql(&certificate_cursor_select(
             "c.tenant_id = $1 AND c.deleted_at IS NULL
@@ -860,7 +857,6 @@ impl WebRepository {
 fn certificate_select(predicate: &str) -> String {
     format!(
         "SELECT c.uuid, c.cert_name, c.cert_type, v.issuer,
-                COUNT(*) OVER () AS page_total,
                 v.fingerprint_sha256 AS fingerprint,
                 COALESCE(v.key_algorithm, c.preferred_key_algorithm) AS key_algorithm,
                 CAST(v.not_before AS TEXT) AS not_before,
@@ -889,10 +885,9 @@ fn certificate_select(predicate: &str) -> String {
     )
 }
 
-/// Cursor-mode projection: identical columns to [`certificate_select`] except
-/// the `COUNT(*) OVER ()` window (whose whole-row scan is what keyset
-/// pagination exists to avoid) is replaced by the `id`/`updated_at` columns
-/// the opaque continuation token is derived from.
+/// Cursor-mode projection: a single-row/keyset projection without any window
+/// count (whose whole-row scan is what keyset pagination exists to avoid), with
+/// the `id`/`updated_at` columns the opaque continuation token is derived from.
 fn certificate_cursor_select(predicate: &str) -> String {
     format!(
         "SELECT c.uuid, c.cert_name, c.cert_type, v.issuer,
