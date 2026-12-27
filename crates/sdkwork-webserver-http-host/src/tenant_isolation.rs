@@ -71,25 +71,25 @@ mod tests {
     #[test]
     fn requires_positive_organization_for_backend_scope() {
         for organization_id in [None, Some(""), Some("0")] {
-            let context = context("42", WebLoginScope::Organization, organization_id);
+            let invalid_context = context("42", WebLoginScope::Organization, organization_id);
             let error = WebServerTenantIsolationPolicy
-                .enforce(&context, Some("applications.list"))
+                .enforce(&invalid_context, Some("applications.list"))
                 .expect_err("invalid organization subject must fail closed");
             assert_subject_mapping_error(error);
         }
-        let context = context("42", WebLoginScope::Organization, Some("9"));
+        let numeric_context = context("42", WebLoginScope::Organization, Some("9"));
         assert!(WebServerTenantIsolationPolicy
-            .enforce(&context, Some("applications.list"))
+            .enforce(&numeric_context, Some("applications.list"))
             .is_ok());
         // String-plane enterprise ids project to their own positive
         // numeric scope instead of failing subject mapping.
-        let context = context(
+        let enterprise_context = context(
             "42",
             WebLoginScope::Organization,
             Some("iamorg-25d391c8-2a37-41f4-8b66-5d03f235147e"),
         );
         assert!(WebServerTenantIsolationPolicy
-            .enforce(&context, Some("applications.list"))
+            .enforce(&enterprise_context, Some("applications.list"))
             .is_ok());
     }
 

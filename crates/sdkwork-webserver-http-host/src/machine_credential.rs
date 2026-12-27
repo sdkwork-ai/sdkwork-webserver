@@ -85,6 +85,10 @@ where
         self.inner.jwt_production_claim_policy()
     }
 
+    fn uses_verified_signatures(&self) -> bool {
+        self.inner.uses_verified_signatures()
+    }
+
     fn uses_default_api_key_lookup(&self) -> bool {
         self.inner.uses_default_api_key_lookup()
     }
@@ -170,6 +174,10 @@ mod tests {
             ResolverProductionProfile::TenantBoundSaaS
         }
 
+        fn uses_verified_signatures(&self) -> bool {
+            true
+        }
+
         fn uses_default_api_key_lookup(&self) -> bool {
             true
         }
@@ -237,6 +245,7 @@ mod tests {
             resolver.resolver_production_profile(),
             ResolverProductionProfile::TenantBoundSaaS
         );
+        assert!(resolver.uses_verified_signatures());
         assert!(resolver.uses_default_api_key_lookup());
         assert!(resolver.resolve_api_key("machine-invalid").await.is_err());
     }
