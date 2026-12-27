@@ -3930,3 +3930,10 @@ CREATE INDEX IF NOT EXISTS idx_webserver_cluster_heartbeat_host
     ON webserver_cluster_heartbeat (tenant_id, host_id);
 CREATE INDEX IF NOT EXISTS idx_webserver_cluster_peer_message_from_instance
     ON webserver_cluster_peer_message (tenant_id, from_instance_id);
+
+-- Tenant-scoped list indexes for env variables and health checks: both
+-- repositories count/list by tenant_id and site_id (environment/status).
+CREATE INDEX IF NOT EXISTS idx_webserver_env_variable_tenant_site_env_status
+    ON webserver_env_variable (tenant_id, site_id, environment, status);
+CREATE INDEX IF NOT EXISTS idx_webserver_health_check_tenant_site_status
+    ON webserver_health_check (tenant_id, site_id, status);

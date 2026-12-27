@@ -96,9 +96,9 @@ impl WebRepository {
             .take(page_size as usize)
             .collect::<Vec<_>>();
         // No filtered total: the collection grows with every issuance, and the
-        // cursor contract does not require `totalItems`. The previous window
-        // count (`COUNT(*) OVER ()`) scanned the whole filtered set on every
-        // first page; the response omits the field instead of guessing.
+        // cursor contract does not require `totalItems`. A window count over the
+        // whole filtered set was removed; the response omits the field instead
+        // of guessing.
         let total = 0;
         let items = page_rows
             .iter()
