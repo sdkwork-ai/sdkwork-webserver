@@ -402,6 +402,8 @@ function validateRpm(settings) {
   const contents = runRpm(['-qpl', wslOrNative(rpmPath)]).stdout;
   const requiredPaths = [
     '/usr/lib/sdkwork/webserver/bin/sdkwork-api-webserver-standalone-gateway',
+    '/usr/lib/sdkwork/webserver/etc/oem/oem.catalog.json',
+    '/var/lib/sdkwork/webserver/sandbox/etc/oem/oem.catalog.json',
     `/usr/lib/systemd/system/${environment.serviceName}.service`,
     '/usr/lib/tmpfiles.d/sdkwork-webserver.conf',
     '/usr/share/sdkwork/webserver/web/pc/index.html',

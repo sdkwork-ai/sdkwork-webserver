@@ -275,6 +275,10 @@ async function stageContext(settings) {
   if (existsSync(repoDatabase)) {
     copyTree(repoDatabase, path.join(STAGE_ROOT, 'database'));
   }
+  const repoOemCatalog = path.join(REPO_ROOT, 'etc', 'oem');
+  if (existsSync(repoOemCatalog)) {
+    copyTree(repoOemCatalog, path.join(STAGE_ROOT, 'etc', 'oem'));
+  }
   for (const module of EMBEDDED_MODULE_DATABASES) {
     const databaseSource = path.join(WORKSPACE_ROOT, module.repo, 'database');
     if (!existsSync(databaseSource)) {
@@ -286,6 +290,13 @@ async function stageContext(settings) {
       databaseSource,
       path.join(STAGE_ROOT, 'share', 'sdkwork', module.shareName, 'database'),
     );
+    const oemSource = path.join(WORKSPACE_ROOT, module.repo, 'etc', 'oem');
+    if (existsSync(oemSource)) {
+      copyTree(
+        oemSource,
+        path.join(STAGE_ROOT, 'share', 'sdkwork', module.shareName, 'etc', 'oem'),
+      );
+    }
   }
   writeFileSync(
     path.join(STAGE_ROOT, 'entrypoint-standalone.sh'),

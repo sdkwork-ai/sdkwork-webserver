@@ -823,6 +823,8 @@ pub struct AppRootsSection {
     pub skills_app_root: Option<String>,
     /// MCP module app root (`SDKWORK_MCP_APP_ROOT`).
     pub mcp_app_root: Option<String>,
+    /// Sandbox module app root (`SDKWORK_SANDBOX_APP_ROOT`).
+    pub sandbox_app_root: Option<String>,
     /// Explicit PC SPA root for the active process (wins over by-environment).
     pub pc_static_root: Option<String>,
     /// Explicit H5 SPA root for the active process (wins over by-environment).
@@ -866,6 +868,9 @@ impl AppRootsSection {
         }
         if let Some(value) = &self.mcp_app_root {
             set_env("SDKWORK_MCP_APP_ROOT", value);
+        }
+        if let Some(value) = &self.sandbox_app_root {
+            set_env("SDKWORK_SANDBOX_APP_ROOT", value);
         }
         if let Some(value) = resolve_static_root_value(
             &self.pc_static_root,

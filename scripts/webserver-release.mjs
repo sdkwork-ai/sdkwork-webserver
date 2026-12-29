@@ -92,11 +92,12 @@ const DEPENDENCY_RUNTIME_ASSETS = Object.freeze([
   {
     id: 'iam',
     sourceRoot: path.resolve(REPO_ROOT, '..', 'sdkwork-iam'),
-    sourceDirectories: ['database', 'iam'],
+    sourceDirectories: ['database', 'iam', 'etc/oem'],
     packagePrefix: 'share/sdkwork/iam',
     requiredPaths: [
       'database/database.manifest.json',
       'iam/registry/iam-registry.config.json',
+      'etc/oem/oem.catalog.json',
     ],
     requiredPrefix: 'iam/modules/',
     requiredSuffix: '/iam.module.manifest.json',
@@ -104,44 +105,44 @@ const DEPENDENCY_RUNTIME_ASSETS = Object.freeze([
   {
     id: 'drive',
     sourceRoot: path.resolve(REPO_ROOT, '..', 'sdkwork-drive'),
-    sourceDirectories: ['database'],
+    sourceDirectories: ['database', 'etc/oem'],
     packagePrefix: 'share/sdkwork/drive',
-    requiredPaths: ['database/database.manifest.json'],
+    requiredPaths: ['database/database.manifest.json', 'etc/oem/oem.catalog.json'],
   },
   {
     id: 'skills',
     sourceRoot: path.resolve(REPO_ROOT, '..', 'sdkwork-skills'),
-    sourceDirectories: ['database', 'skills'],
+    sourceDirectories: ['database', 'skills', 'etc/oem'],
     packagePrefix: 'share/sdkwork/skills',
-    requiredPaths: ['database/database.manifest.json'],
+    requiredPaths: ['database/database.manifest.json', 'etc/oem/oem.catalog.json'],
   },
   {
     id: 'mcp',
     sourceRoot: path.resolve(REPO_ROOT, '..', 'sdkwork-mcp'),
-    sourceDirectories: ['database'],
+    sourceDirectories: ['database', 'etc/oem'],
     packagePrefix: 'share/sdkwork/mcp',
-    requiredPaths: ['database/database.manifest.json'],
+    requiredPaths: ['database/database.manifest.json', 'etc/oem/oem.catalog.json'],
   },
   {
     id: 'deploy',
     sourceRoot: path.resolve(REPO_ROOT, '..', 'sdkwork-deployments'),
-    sourceDirectories: ['database'],
+    sourceDirectories: ['database', 'etc/oem'],
     packagePrefix: 'share/sdkwork/deploy',
-    requiredPaths: ['database/database.manifest.json'],
+    requiredPaths: ['database/database.manifest.json', 'etc/oem/oem.catalog.json'],
   },
   {
     id: 'sandbox',
     sourceRoot: path.resolve(REPO_ROOT, '..', 'sdkwork-sandbox'),
-    sourceDirectories: ['database'],
+    sourceDirectories: ['database', 'etc/oem'],
     packagePrefix: 'share/sdkwork/sandbox',
-    requiredPaths: ['database/database.manifest.json'],
+    requiredPaths: ['database/database.manifest.json', 'etc/oem/oem.catalog.json'],
   },
   {
     id: 'webstore',
     sourceRoot: path.resolve(REPO_ROOT, '..', 'sdkwork-web-framework'),
-    sourceDirectories: ['database'],
+    sourceDirectories: ['database', 'etc/oem'],
     packagePrefix: 'share/sdkwork/webstore',
-    requiredPaths: ['database/database.manifest.json'],
+    requiredPaths: ['database/database.manifest.json', 'etc/oem/oem.catalog.json'],
   },
 ]);
 const DEPENDENCY_PACKAGE_PREFIXES = DEPENDENCY_RUNTIME_ASSETS.map(
@@ -259,6 +260,38 @@ for (const entry of existsSync(path.join(REPO_ROOT, 'database', 'migrations', 'p
     source: `database/migrations/postgres/${entry}`,
     target: `database/migrations/postgres/${entry}`,
   });
+}
+// The standalone archive is its own application root (`SDKWORK_APP_ROOT=/app`),
+// so it must carry the repository OEM catalog and binding files beside
+// `database/` just like a source checkout. Without them runtime lifecycle
+// seeding cannot resolve the selected OEM binding or its capability-gated seed
+// set.
+{
+  const oemRoot = path.join(REPO_ROOT, 'etc', 'oem');
+  const catalogPath = path.join(oemRoot, 'oem.catalog.json');
+  if (existsSync(catalogPath)) {
+    const catalog = JSON.parse(readFileSync(catalogPath, 'utf8').replace(/^\uFEFF/u, ''));
+    PACKAGE_ASSETS.push({
+      source: 'etc/oem/oem.catalog.json',
+      target: 'etc/oem/oem.catalog.json',
+    });
+    for (const [key, entry] of Object.entries(catalog.oems ?? {})) {
+      const binding = typeof entry?.binding === 'string' ? entry.binding.trim() : '';
+      if (
+        !binding
+        || binding.includes('..')
+        || path.isAbsolute(binding)
+        || !binding.endsWith('.json')
+      ) {
+        throw new Error(`etc/oem/oem.catalog.json ${key} must declare a relative .json binding`);
+      }
+      const normalized = binding.replaceAll('\\', '/');
+      PACKAGE_ASSETS.push({
+        source: `etc/oem/${normalized}`,
+        target: `etc/oem/${normalized}`,
+      });
+    }
+  }
 }
 const EXPECTED_FIXED_CONTENT_PATHS = [
   ...BINARIES.map((binary) => `bin/${binary}`),

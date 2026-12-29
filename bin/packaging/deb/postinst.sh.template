@@ -139,7 +139,7 @@ install -o root -g root -m 0640 /dev/null "${RUNTIME_ENV_FILE}"
   printf 'SDKWORK_WEBSERVER_CURSOR_HMAC_KEY=%s\n' "$(cat "${CURSOR_KEY_FILE}")"
   printf 'SDKWORK_DEPLOY_SECRET_ENCRYPTION_KEY=%s\n' "$(cat "${DEPLOY_ENCRYPTION_KEY_FILE}")"
   printf 'SDKWORK_DEPLOY_CERTIFICATE_MASTER_KEY_FILE=%s\n' "${CERT_MASTER_KEY_FILE}"
-  printf 'SDKWORK_SANDBOX_APP_ROOT=%s\n' "${DATA_ROOT}/webstore"
+  printf 'SDKWORK_SANDBOX_APP_ROOT=%s\n' "${DATA_ROOT}/sandbox"
   printf 'SDKWORK_DEPLOY_RUNTIME_ASSIGNMENT_WORKER_ID=deploy-worker-0\n'
 } > "${RUNTIME_ENV_FILE}"
 
@@ -223,6 +223,7 @@ deploy_app_root = "${DATA_ROOT}/deploy"
 web_store_app_root = "${DATA_ROOT}/webstore"
 skills_app_root = "${DATA_ROOT}/skills"
 mcp_app_root = "${DATA_ROOT}/mcp"
+sandbox_app_root = "${DATA_ROOT}/sandbox"
 pc_static_root = "/usr/share/sdkwork/webserver/web/pc"
 h5_static_root = "/usr/share/sdkwork/webserver/web/h5"
 static_fallback_root = "/usr/share/sdkwork/webserver/web/static"
@@ -355,7 +356,7 @@ render_spa_runtime_env /usr/share/sdkwork/webserver/web/h5
 
 # 7. Run the database migration once as the service identity. The binary
 #    loads the TOML runtime config and referenced secret files itself.
-if ! runuser -u sdkwork -- env "SDKWORK_SANDBOX_APP_ROOT=${DATA_ROOT}/webstore" \
+if ! runuser -u sdkwork -- env "SDKWORK_SANDBOX_APP_ROOT=${DATA_ROOT}/sandbox" \
   "${INSTALL_ROOT}/bin/${GATEWAY_BINARY}" db-migrate; then
   log "database migration failed; service is not started"
   exit 1

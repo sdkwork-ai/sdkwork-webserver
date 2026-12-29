@@ -52,11 +52,13 @@ install -m 0644 agent.app.config.json package.manifest.json \
 # application root; IAM/Drive module trees are runtime-mutated (registry
 # materialization lock files) so they install under the writable data root.
 cp -a database %{buildroot}/usr/lib/sdkwork/webserver/database
+cp -a etc/oem %{buildroot}/usr/lib/sdkwork/webserver/etc/oem
 cp -a specs %{buildroot}/usr/lib/sdkwork/webserver/specs
 install -d -m 0755 %{buildroot}/var/lib/sdkwork/webserver
 cp -a share/sdkwork/iam %{buildroot}/var/lib/sdkwork/webserver/iam
 cp -a share/sdkwork/drive %{buildroot}/var/lib/sdkwork/webserver/drive
 cp -a share/sdkwork/deploy %{buildroot}/var/lib/sdkwork/webserver/deploy
+cp -a share/sdkwork/sandbox %{buildroot}/var/lib/sdkwork/webserver/sandbox
 cp -a share/sdkwork/webstore %{buildroot}/var/lib/sdkwork/webserver/webstore
 if [ -d share/sdkwork/skills ]; then
   cp -a share/sdkwork/skills %{buildroot}/var/lib/sdkwork/webserver/skills
@@ -90,6 +92,7 @@ __PC_RUNTIME_ENV_OVERRIDE__
 /var/lib/sdkwork/webserver/iam
 /var/lib/sdkwork/webserver/drive
 /var/lib/sdkwork/webserver/deploy
+/var/lib/sdkwork/webserver/sandbox
 /var/lib/sdkwork/webserver/webstore
 /var/lib/sdkwork/webserver/skills
 /var/lib/sdkwork/webserver/mcp
@@ -140,7 +143,7 @@ install -d -o sdkwork -g sdkwork -m 0750 \
   "${DATA_ROOT}/acme-webroot" "${DATA_ROOT}/acme-accounts" "${DATA_ROOT}/tls-materials"
 chown -R sdkwork:sdkwork \
   "${DATA_ROOT}/iam" "${DATA_ROOT}/drive" "${DATA_ROOT}/deploy" \
-  "${DATA_ROOT}/webstore" "${DATA_ROOT}/skills" "${DATA_ROOT}/mcp" 2>/dev/null || true
+  "${DATA_ROOT}/webstore" "${DATA_ROOT}/skills" "${DATA_ROOT}/mcp" "${DATA_ROOT}/sandbox" 2>/dev/null || true
 
 # 3. Start PostgreSQL and wait for readiness (RHEL: systemd-managed cluster).
 #    The Web Server database contract requires PostgreSQL 16+ (RHEL default
@@ -259,6 +262,9 @@ iam_app_root = "${DATA_ROOT}/iam"
 drive_app_root = "${DATA_ROOT}/drive"
 deploy_app_root = "${DATA_ROOT}/deploy"
 web_store_app_root = "${DATA_ROOT}/webstore"
+skills_app_root = "${DATA_ROOT}/skills"
+mcp_app_root = "${DATA_ROOT}/mcp"
+sandbox_app_root = "${DATA_ROOT}/sandbox"
 pc_static_root = "/usr/share/sdkwork/webserver/web/pc"
 h5_static_root = "/usr/share/sdkwork/webserver/web/h5"
 static_fallback_root = "/usr/share/sdkwork/webserver/web/static"

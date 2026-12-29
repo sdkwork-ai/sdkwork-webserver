@@ -319,10 +319,12 @@ async function assembleDebStage(settings) {
   // writes lock files), so they install under the writable data root
   // /var/lib/sdkwork/webserver instead of read-only /usr/share.
   copyTree(path.join(extractedRoot, 'database'), path.join(libRoot, 'database'));
+  copyTree(path.join(extractedRoot, 'etc', 'oem'), path.join(libRoot, 'etc', 'oem'));
   copyTree(path.join(extractedRoot, 'specs'), path.join(libRoot, 'specs'));
   copyTree(path.join(extractedRoot, 'share', 'sdkwork', 'iam'), path.join(stageRoot, 'var', 'lib', 'sdkwork', 'webserver', 'iam'));
   copyTree(path.join(extractedRoot, 'share', 'sdkwork', 'drive'), path.join(stageRoot, 'var', 'lib', 'sdkwork', 'webserver', 'drive'));
   copyTree(path.join(extractedRoot, 'share', 'sdkwork', 'deploy'), path.join(stageRoot, 'var', 'lib', 'sdkwork', 'webserver', 'deploy'));
+  copyTree(path.join(extractedRoot, 'share', 'sdkwork', 'sandbox'), path.join(stageRoot, 'var', 'lib', 'sdkwork', 'webserver', 'sandbox'));
   copyTree(path.join(extractedRoot, 'share', 'sdkwork', 'webstore'), path.join(stageRoot, 'var', 'lib', 'sdkwork', 'webserver', 'webstore'));
   copyTreeIfPresent(
     path.join(extractedRoot, 'share', 'sdkwork', 'skills'),
@@ -576,6 +578,8 @@ function validateDeb(settings) {
   const contents = runDpkgDeb(['--contents', wslOrNative(debPath)]).stdout;
   const requiredPaths = [
     './usr/lib/sdkwork/webserver/bin/sdkwork-api-webserver-standalone-gateway',
+    './usr/lib/sdkwork/webserver/etc/oem/oem.catalog.json',
+    './var/lib/sdkwork/webserver/sandbox/etc/oem/oem.catalog.json',
     `./usr/lib/systemd/system/${environment.serviceName}.service`,
     './usr/lib/tmpfiles.d/sdkwork-webserver.conf',
     './usr/share/sdkwork/webserver/install-manifest.json',

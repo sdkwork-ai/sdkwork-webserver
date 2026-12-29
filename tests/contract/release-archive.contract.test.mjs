@@ -49,14 +49,48 @@ const PACKAGE_FILES = new Map([
   ['database/contract/schema.yaml', 'schemaVersion: 1\n'],
   ['database/contract/table-registry.json', '{}\n'],
   ['database/ddl/baseline/postgres/0001_webserver_baseline.sql', '-- postgres baseline\n'],
-  ['database/migrations/postgres/0005_webserver_application.up.sql', '-- application migration\n'],
   [
-    'database/migrations/postgres/0006_organization_id_not_null.up.sql',
-    '-- organization migration\n',
+    'database/migrations/postgres/0030_webserver_consolidation_reconciliation.down.sql',
+    '-- reconciliation down\n',
   ],
+  [
+    'database/migrations/postgres/0030_webserver_consolidation_reconciliation.up.sql',
+    '-- reconciliation up\n',
+  ],
+  [
+    'database/migrations/postgres/0031_webserver_application_deploy_application_id.down.sql',
+    '-- deploy application down\n',
+  ],
+  [
+    'database/migrations/postgres/0031_webserver_application_deploy_application_id.up.sql',
+    '-- deploy application up\n',
+  ],
+  [
+    'database/migrations/postgres/0032_webserver_reference_index_hardening.down.sql',
+    '-- index hardening down\n',
+  ],
+  [
+    'database/migrations/postgres/0032_webserver_reference_index_hardening.up.sql',
+    '-- index hardening up\n',
+  ],
+  [
+    'database/migrations/postgres/0033_webserver_tenant_scope_indexes.down.sql',
+    '-- tenant scope down\n',
+  ],
+  [
+    'database/migrations/postgres/0033_webserver_tenant_scope_indexes.up.sql',
+    '-- tenant scope up\n',
+  ],
+  ['database/migrations/postgres/metadata.json', '{}\n'],
   ['database/drift/policy.yaml', 'schemaVersion: 1\n'],
   ['database/seeds/seed.manifest.json', '{}\n'],
   ['database/seeds/common/001_bootstrap.sql', '-- common seed\n'],
+  [
+    'etc/oem/oem.catalog.json',
+    '{"schemaVersion":1,"kind":"sdkwork.oem.catalog","default":"birdcoder","oems":{"birdcoder":{"label":"BirdCoder","binding":"birdcoder/oem.json"},"aidaxuesheng":{"label":"爱大学生","binding":"aidaxuesheng/oem.json"}}}\n',
+  ],
+  ['etc/oem/birdcoder/oem.json', '{}\n'],
+  ['etc/oem/aidaxuesheng/oem.json', '{}\n'],
 ]);
 const STANDALONE_BROWSER_RUNTIME_ENV = `${JSON.stringify(
   {
@@ -109,11 +143,19 @@ const STANDALONE_DEPENDENCY_FILES = new Map([
   ['share/sdkwork/iam/database/database.manifest.json', '{}\n'],
   ['share/sdkwork/iam/iam/registry/iam-registry.config.json', '{}\n'],
   ['share/sdkwork/iam/iam/modules/iam-kernel/iam.module.manifest.json', '{}\n'],
+  ['share/sdkwork/iam/etc/oem/oem.catalog.json', '{}\n'],
   ['share/sdkwork/drive/database/database.manifest.json', '{}\n'],
+  ['share/sdkwork/drive/etc/oem/oem.catalog.json', '{}\n'],
   ['share/sdkwork/skills/database/database.manifest.json', '{}\n'],
+  ['share/sdkwork/skills/etc/oem/oem.catalog.json', '{}\n'],
   ['share/sdkwork/mcp/database/database.manifest.json', '{}\n'],
+  ['share/sdkwork/mcp/etc/oem/oem.catalog.json', '{}\n'],
   ['share/sdkwork/deploy/database/database.manifest.json', '{}\n'],
+  ['share/sdkwork/deploy/etc/oem/oem.catalog.json', '{}\n'],
+  ['share/sdkwork/sandbox/database/database.manifest.json', '{}\n'],
+  ['share/sdkwork/sandbox/etc/oem/oem.catalog.json', '{}\n'],
   ['share/sdkwork/webstore/database/database.manifest.json', '{}\n'],
+  ['share/sdkwork/webstore/etc/oem/oem.catalog.json', '{}\n'],
 ]);
 
 function packageFilesFor(options = {}) {

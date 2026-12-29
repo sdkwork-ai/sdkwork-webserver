@@ -8,15 +8,15 @@
     "backendApiBaseUrl": "https://server-dev.sdkwork.com/backend/v3/api"
   },
   "appbase": {
-    "appApiBaseUrl": "https://api-dev.birdcoder.com",
-    "loginUrl": "https://api-dev.birdcoder.com"
+    "appApiBaseUrl": "https://api-dev.aidaxuesheng.com",
+    "loginUrl": "https://api-dev.aidaxuesheng.com"
   },
   "metadata": {
     "profileBinding": "runtime-configurable",
-    "applicationPublicHttpUrl": "https://birdcoder.com"
+    "applicationPublicHttpUrl": "https://aidaxuesheng.com"
   },
-  "SDKWORK_ACCESS_TOKEN": "eyJhbGciOiJub25lIiwia2lkIjoicHVibGljLWFwcC10b2tlbiIsInR5cCI6IkpXVCJ9.eyJhcHBfaWQiOiIzOTA5MDExNTA4MjU1ODI1OTQiLCJhdWQiOiIzOTA5MDExNTA4MjU1ODI1OTQiLCJkZXBsb3ltZW50X21vZGUiOiJzYWFzIiwiZGVwbG95bWVudF9wcm9maWxlIjoiY2xvdWQiLCJlbnZpcm9ubWVudCI6ImRldmVsb3BtZW50IiwiZXhwIjowLCJpYXQiOjE3NjcyMjU2MDAsImlzcyI6InNka3dvcmstaWFtLXB1YmxpYyIsImxvZ2luX3Njb3BlIjoiVEVOQU5UIiwib3JnYW5pemF0aW9uX2lkIjoiMCIsIm93bmVyc2hpcF9zY29wZSI6IlRFTkFOVCIsInBlcm1pc3Npb25fc2NvcGUiOlsiaWFtOnNlbGYiXSwicnVudGltZV90YXJnZXQiOiJoYXJtb255LW5hdGl2ZSIsInNlc3Npb25faWQiOiJib290c3RyYXAtcHVibGljLTM5MDkwMTE1MDgyNTU4MjU5NC1jbG91ZC5kZXZlbG9wbWVudCIsInRlbmFudF9pZCI6IjEwMDAwMSIsInRva2VuX2NsYXNzIjoiYXBwbGljYXRpb24iLCJ0b2tlbl90eXBlIjoiYWNjZXNzIiwidG9rZW5fdmVyc2lvbiI6MSwidXNlcl9pZCI6IjAifQ.public",
-  "SDKWORK_OEM": "birdcoder",
-  "SDKWORK_OEM_BINDING_SHA256": "755f1482a17e0d4a4be9ee5b53a1390d7c592624e97c8977cbe64d2e1aaea3a2",
-  "SDKWORK_BRAND_NAME": "BirdCoder"
+  "SDKWORK_ACCESS_TOKEN": "eyJhbGciOiJub25lIiwia2lkIjoicHVibGljLWFwcC10b2tlbiIsInR5cCI6IkpXVCJ9.eyJhcHBfaWQiOiIzOTYzNDQzNzgyOTUwNjI1MjgiLCJhdWQiOiIzOTYzNDQzNzgyOTUwNjI1MjgiLCJkZXBsb3ltZW50X21vZGUiOiJzYWFzIiwiZGVwbG95bWVudF9wcm9maWxlIjoiY2xvdWQiLCJlbnZpcm9ubWVudCI6ImRldmVsb3BtZW50IiwiZXhwIjowLCJpYXQiOjE3NjcyMjU2MDAsImlzcyI6InNka3dvcmstaWFtLXB1YmxpYyIsImxvZ2luX3Njb3BlIjoiVEVOQU5UIiwib3JnYW5pemF0aW9uX2lkIjoiMCIsIm93bmVyc2hpcF9zY29wZSI6IlRFTkFOVCIsInBlcm1pc3Npb25fc2NvcGUiOlsiaWFtOnNlbGYiXSwicnVudGltZV90YXJnZXQiOiJoYXJtb255LW5hdGl2ZSIsInNlc3Npb25faWQiOiJib290c3RyYXAtcHVibGljLTM5NjM0NDM3ODI5NTA2MjUyOC1jbG91ZC5kZXZlbG9wbWVudCIsInRlbmFudF9pZCI6IjEwMDAwMSIsInRva2VuX2NsYXNzIjoiYXBwbGljYXRpb24iLCJ0b2tlbl90eXBlIjoiYWNjZXNzIiwidG9rZW5fdmVyc2lvbiI6MSwidXNlcl9pZCI6IjAifQ.public",
+  "SDKWORK_OEM": "aidaxuesheng",
+  "SDKWORK_OEM_BINDING_SHA256": "fa7fb84f0c2df5904e00fd78c1d3dab42e0292c1f3278bf4d6d0aebf4bc2f285",
+  "SDKWORK_BRAND_NAME": "爱大学生"
 }

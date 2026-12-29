@@ -308,6 +308,32 @@ async function main() {
       void mode;
     }
   }
+  // Server-only credential initialization (`APP_ACCESS_TOKEN_SPEC.md` §10,
+  // `DOCKER_SPEC.md` §4.1): ship the canonical public access-token generator
+  // and account operator so standalone/cloud deployments can initialize the
+  // system developer and generate TENANT or ORGANIZATION tokens.
+  const opsDir = path.join(bundleDir, 'ops');
+  mkdirSync(opsDir, { recursive: true });
+  const specsRoot = path.resolve(REPO_ROOT, '..', 'sdkwork-specs');
+  const iamRoot = path.resolve(REPO_ROOT, '..', 'sdkwork-iam');
+  const opsSources = [
+    [path.join(specsRoot, 'tools', 'app-access-token.mjs'), path.join(opsDir, 'app-access-token.mjs')],
+    [path.join(iamRoot, 'tools', 'account-operations', 'iam-account', 'iam-account.mjs'), path.join(opsDir, 'iam-account.mjs')],
+    [path.join(iamRoot, 'tools', 'account-operations', 'iam-account', 'iam-client.mjs'), path.join(opsDir, 'iam-client.mjs')],
+    [path.join(iamRoot, 'tools', 'account-operations', 'iam-account', 'account-types.mjs'), path.join(opsDir, 'account-types.mjs')],
+    [path.join(iamRoot, 'tools', 'account-operations', 'iam-account', 'account-types.json'), path.join(opsDir, 'account-types.json')],
+    [path.join(iamRoot, 'tools', 'account-operations', 'iam-account', 'README.md'), path.join(opsDir, 'README.md')],
+    [path.join(REPO_ROOT, 'scripts', 'docker', 'ops', 'iam-account'), path.join(bundleDir, 'iam-account')],
+    [path.join(REPO_ROOT, 'scripts', 'docker', 'ops', 'app-access-token'), path.join(bundleDir, 'app-access-token')],
+  ];
+  for (const [source, destination] of opsSources) {
+    if (!existsSync(source)) {
+      throw new Error(`credential operations source is missing: ${source}`);
+    }
+    copyFileSync(source, destination);
+  }
+  spawnSync('chmod', ['0755',
+    path.join(bundleDir, 'iam-account'), path.join(bundleDir, 'app-access-token')], { stdio: 'ignore' });
 
   writeFileSync(
     path.join(bundleDir, 'manifest.json'),
