@@ -1167,7 +1167,7 @@ CREATE INDEX IF NOT EXISTS idx_webserver_runtime_observation_assignment
 CREATE INDEX IF NOT EXISTS idx_webserver_runtime_observation_node_time
     ON webserver_runtime_observation (tenant_id, server_id, observed_at DESC);
 
--- folded migration: migrations/postgres/0001_web_schema_hardening.up.sql
+-- baseline legacy block: migrations/postgres/0001_web_schema_hardening.up.sql
 -- sdkwork:migration
 -- version: 0001
 -- engine: postgres
@@ -1235,7 +1235,7 @@ BEGIN
 END
 $$;
 
--- folded migration: migrations/postgres/0002_web_env_variable_rotation.up.sql
+-- baseline legacy block: migrations/postgres/0002_web_env_variable_rotation.up.sql
 -- sdkwork:migration
 -- version: 0002
 -- engine: postgres
@@ -1255,7 +1255,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uk_webserver_env_variable_active_key
     ON webserver_env_variable (site_id, environment, key)
     WHERE status = 1;
 
--- folded migration: migrations/postgres/0003_web_certificate_lifecycle_completion.up.sql
+-- baseline legacy block: migrations/postgres/0003_web_certificate_lifecycle_completion.up.sql
 -- sdkwork:migration
 -- version: 0003
 -- engine: postgres
@@ -1533,7 +1533,7 @@ CREATE TABLE IF NOT EXISTS webserver_certificate_secret_bundle (
     )
 );
 
--- folded migration: migrations/postgres/0004_web_list_index_hardening.up.sql
+-- baseline legacy block: migrations/postgres/0004_web_list_index_hardening.up.sql
 -- sdkwork:migration
 -- version: 0004
 -- engine: postgres
@@ -1571,7 +1571,7 @@ CREATE INDEX IF NOT EXISTS idx_webserver_listener_certificate_binding_site_sort
     ON webserver_listener_certificate_binding (site_binding_id, is_default, priority, id)
     WHERE deleted_at IS NULL;
 
--- folded migration: migrations/postgres/0005_webserver_application.up.sql
+-- baseline legacy block: migrations/postgres/0005_webserver_application.up.sql
 -- sdkwork:migration
 -- version: 0005
 -- engine: postgres
@@ -1649,7 +1649,7 @@ BEGIN
       );
 END $$;
 
--- folded migration: migrations/postgres/0007_webserver_app_platform_target.up.sql
+-- baseline legacy block: migrations/postgres/0007_webserver_app_platform_target.up.sql
 -- sdkwork:migration
 -- version: 0007
 -- engine: postgres
@@ -1713,7 +1713,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uk_webserver_app_platform_target_active_key
     ON webserver_app_platform_target (tenant_id, app_id, target_key)
     WHERE deleted_at IS NULL;
 
--- folded migration: migrations/postgres/0008_webserver_nginx_config_active_index.up.sql
+-- baseline legacy block: migrations/postgres/0008_webserver_nginx_config_active_index.up.sql
 -- sdkwork:migration
 -- version: 0008
 -- engine: postgres
@@ -1753,7 +1753,7 @@ CREATE TABLE IF NOT EXISTS webserver_resolution_cache (
 CREATE INDEX IF NOT EXISTS idx_webserver_resolution_cache_expires
     ON webserver_resolution_cache (expires_at);
 
--- folded migration: migrations/postgres/0012_webserver_cluster_management.up.sql
+-- baseline legacy block: migrations/postgres/0012_webserver_cluster_management.up.sql
 -- sdkwork:migration
 -- id: 0012_webserver_cluster_management
 -- engine: postgres
@@ -2107,7 +2107,7 @@ CREATE INDEX IF NOT EXISTS idx_webserver_cluster_peer_message_pending
 CREATE INDEX IF NOT EXISTS idx_webserver_cluster_peer_message_cluster_created
     ON webserver_cluster_peer_message (tenant_id, cluster_id, created_at DESC, id DESC);
 
--- folded migration: migrations/postgres/0013_webserver_application_kind_check_alignment.up.sql
+-- baseline legacy block: migrations/postgres/0013_webserver_application_kind_check_alignment.up.sql
 -- sdkwork:migration
 -- version: 0013
 -- engine: postgres
@@ -2133,7 +2133,7 @@ ALTER TABLE webserver_application
         'IOS_APP', 'ANDROID_APP', 'HARMONYOS_APP'
     ));
 
--- folded migration: migrations/postgres/0011_application_list_covering_index.up.sql
+-- baseline legacy block: migrations/postgres/0011_application_list_covering_index.up.sql
 -- sdkwork:migration
 -- id: 0011_application_list_covering_index
 -- engine: postgres
@@ -2156,7 +2156,7 @@ CREATE INDEX IF NOT EXISTS idx_webserver_application_tenant_updated_id
     ON webserver_application (tenant_id, updated_at DESC, id DESC)
     WHERE deleted_at IS NULL;
 
--- folded migration: migrations/postgres/0014_webserver_cluster_join_modes_and_sync.up.sql
+-- baseline legacy block: migrations/postgres/0014_webserver_cluster_join_modes_and_sync.up.sql
 -- sdkwork:migration
 -- id: 0014_webserver_cluster_join_modes_and_sync
 -- engine: postgres
@@ -2262,7 +2262,7 @@ COMMENT ON COLUMN webserver_cluster_sync_revision.size_bytes IS 'Serialized payl
 CREATE INDEX IF NOT EXISTS idx_webserver_cluster_sync_cluster_kind_created
     ON webserver_cluster_sync_revision (tenant_id, cluster_id, kind, created_at DESC);
 
--- folded migration: migrations/postgres/0015_webserver_cluster_load_balancing.up.sql
+-- baseline legacy block: migrations/postgres/0015_webserver_cluster_load_balancing.up.sql
 -- sdkwork:migration
 -- id: 0015_webserver_cluster_load_balancing
 -- engine: postgres
@@ -2281,7 +2281,7 @@ ALTER TABLE webserver_cluster
 COMMENT ON COLUMN webserver_cluster.lb_strategy IS 'Request routing strategy across cluster instances: round_robin (default) | weighted_round_robin | least_connections | random | random_two_choices | ip_hash | consistent_hash';
 COMMENT ON COLUMN webserver_cluster.served_domains IS 'Service domains auto-routed to cluster instances (JSON array, lowercase)';
 
--- folded migration: migrations/postgres/0016_webserver_cluster_instance_ops.up.sql
+-- baseline legacy block: migrations/postgres/0016_webserver_cluster_instance_ops.up.sql
 -- sdkwork:migration
 -- id: 0016_webserver_cluster_instance_ops
 -- engine: postgres
@@ -2317,7 +2317,7 @@ CREATE INDEX IF NOT EXISTS idx_webserver_cluster_instance_routing
     ON webserver_cluster_instance (tenant_id, cluster_id, routing_enabled, draining)
     WHERE deleted_at IS NULL;
 
--- folded migration: migrations/postgres/0017_webserver_cluster_instance_detail.up.sql
+-- baseline legacy block: migrations/postgres/0017_webserver_cluster_instance_detail.up.sql
 -- sdkwork:migration
 -- id: 0017_webserver_cluster_instance_detail
 -- engine: postgres
@@ -2340,7 +2340,7 @@ ALTER TABLE webserver_cluster_instance
 COMMENT ON COLUMN webserver_cluster_instance.routing_weight IS 'Per-instance load balancing weight override (1..=10000); consumed by the routing topology';
 COMMENT ON COLUMN webserver_cluster_instance.maintenance_note IS 'Operator maintenance reason/context shown on the instance detail surface';
 
--- folded migration: migrations/postgres/0018_webserver_cluster_instance_slot_identity.up.sql
+-- baseline legacy block: migrations/postgres/0018_webserver_cluster_instance_slot_identity.up.sql
 -- sdkwork:migration
 -- id: 0018_webserver_cluster_instance_slot_identity
 -- engine: postgres
@@ -2476,7 +2476,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uk_webserver_cluster_instance_slot
 -- ---------------------------------------------------------------------------
 DROP INDEX IF EXISTS uk_webserver_cluster_instance_process;
 
--- folded migration: migrations/postgres/0020_webserver_application_surface_registry.up.sql
+-- baseline legacy block: migrations/postgres/0020_webserver_application_surface_registry.up.sql
 -- sdkwork:migration
 -- id: 0020_webserver_application_surface_registry
 -- engine: postgres
@@ -2583,7 +2583,7 @@ CREATE INDEX IF NOT EXISTS idx_webserver_application_host_app
     ON webserver_application_host (tenant_id, app_id, environment, id)
     WHERE deleted_at IS NULL;
 
--- folded migration: migrations/postgres/0021_webserver_certificate_expiry_summary_index.up.sql
+-- baseline legacy block: migrations/postgres/0021_webserver_certificate_expiry_summary_index.up.sql
 --   (superseded in place by 0022_webserver_certificate_expiry_summary_index_shape.up.sql)
 -- sdkwork:migration
 -- id: 0022_webserver_certificate_expiry_summary_index_shape
@@ -2741,7 +2741,7 @@ CREATE INDEX IF NOT EXISTS idx_webserver_plugin_owner_updated
     ON webserver_plugin (tenant_id, user_id, updated_at DESC, id DESC)
     WHERE deleted_at IS NULL;
 
--- folded migration: migrations/postgres/0005_webserver_application.up.sql
+-- baseline legacy block: migrations/postgres/0005_webserver_application.up.sql
 -- sdkwork:migration
 -- version: 0005
 -- engine: postgres
@@ -2809,7 +2809,7 @@ BEGIN
       );
 END $$;
 
--- folded migration: migrations/postgres/0006_organization_id_not_null.up.sql
+-- baseline legacy block: migrations/postgres/0006_organization_id_not_null.up.sql
 -- sdkwork:migration
 -- id: 0006_organization_id_not_null
 -- engine: postgres
@@ -2879,7 +2879,7 @@ ALTER TABLE webserver_application ALTER COLUMN organization_id SET NOT NULL;
 
 COMMIT;
 
--- folded migration: migrations/postgres/0009_retire_web_health_result.up.sql
+-- baseline legacy block: migrations/postgres/0009_retire_web_health_result.up.sql
 -- sdkwork:migration
 -- version: 0009
 -- engine: postgres
@@ -2902,7 +2902,7 @@ COMMIT;
 
 DROP TABLE IF EXISTS web_health_result;
 
--- folded migration: migrations/postgres/0010_rename_table_prefix_to_webserver.up.sql
+-- baseline legacy block: migrations/postgres/0010_rename_table_prefix_to_webserver.up.sql
 -- sdkwork:migration
 -- version: 0010
 -- engine: postgres
@@ -3058,7 +3058,7 @@ BEGIN
   RAISE NOTICE 'renamed % web_* table(s) to webserver_*', renamed_count;
 END $$;
 
--- folded migration: migrations/postgres/0013_webserver_application_kind_check_alignment.up.sql
+-- baseline legacy block: migrations/postgres/0013_webserver_application_kind_check_alignment.up.sql
 -- sdkwork:migration
 -- id: 0013_webserver_application_kind_check_alignment
 -- engine: postgres
@@ -3087,7 +3087,7 @@ ALTER TABLE webserver_application
         'IOS_APP', 'ANDROID_APP', 'HARMONYOS_APP'
     ));
 
--- folded migration: migrations/postgres/0019_webserver_certificate_operation_failure_detail.up.sql
+-- baseline legacy block: migrations/postgres/0019_webserver_certificate_operation_failure_detail.up.sql
 -- sdkwork:migration
 -- id: 0019_webserver_certificate_operation_failure_detail
 -- engine: postgres
@@ -3160,7 +3160,7 @@ BEGIN
 END
 $$;
 
--- folded migration: migrations/postgres/0020_webserver_application_surface_registry.up.sql
+-- baseline legacy block: migrations/postgres/0020_webserver_application_surface_registry.up.sql
 -- sdkwork:migration
 -- id: 0020_webserver_application_surface_registry
 -- engine: postgres
@@ -3281,7 +3281,7 @@ CREATE INDEX IF NOT EXISTS idx_webserver_application_host_app
     ON webserver_application_host (tenant_id, app_id, environment, id)
     WHERE deleted_at IS NULL;
 
--- folded migration: migrations/postgres/0021_webserver_certificate_expiry_summary_index.up.sql
+-- baseline legacy block: migrations/postgres/0021_webserver_certificate_expiry_summary_index.up.sql
 -- sdkwork:migration
 -- id: 0021_webserver_certificate_expiry_summary_index
 -- engine: postgres
@@ -3307,7 +3307,7 @@ CREATE INDEX IF NOT EXISTS idx_webserver_certificate_expiry_summary
     ON webserver_certificate_version (not_after)
     WHERE status = 'ACTIVE';
 
--- folded migration: migrations/postgres/0022_webserver_certificate_expiry_summary_index_shape.up.sql
+-- baseline legacy block: migrations/postgres/0022_webserver_certificate_expiry_summary_index_shape.up.sql
 -- sdkwork:migration
 -- id: 0022_webserver_certificate_expiry_summary_index_shape
 -- engine: postgres
@@ -3333,7 +3333,7 @@ DROP INDEX IF EXISTS idx_webserver_certificate_expiry_summary;
 CREATE INDEX IF NOT EXISTS idx_webserver_certificate_expiry_summary
     ON webserver_certificate_version (status, not_after);
 
--- folded migration: migrations/postgres/0023_webserver_root_domain_cloud_account.up.sql
+-- baseline legacy block: migrations/postgres/0023_webserver_root_domain_cloud_account.up.sql
 -- sdkwork:migration
 -- id: 0023_webserver_root_domain_cloud_account
 -- engine: postgres
@@ -3418,7 +3418,7 @@ CREATE INDEX IF NOT EXISTS idx_webserver_root_domain_cloud_account
     ON webserver_root_domain (tenant_id, cloud_account_id)
     WHERE cloud_account_id IS NOT NULL AND deleted_at IS NULL;
 
--- folded migration: migrations/postgres/0024_webserver_domain_dns_record.up.sql
+-- baseline legacy block: migrations/postgres/0024_webserver_domain_dns_record.up.sql
 -- sdkwork:migration
 -- id: 0024_webserver_domain_dns_record
 -- engine: postgres
@@ -3494,7 +3494,7 @@ CREATE INDEX IF NOT EXISTS idx_webserver_domain_dns_record_domain
     ON webserver_domain_dns_record (tenant_id, domain_id)
     WHERE deleted_at IS NULL;
 
--- folded migration: migrations/postgres/0025_webserver_domain_dns_record_status.up.sql
+-- baseline legacy block: migrations/postgres/0025_webserver_domain_dns_record_status.up.sql
 -- sdkwork:migration
 -- id: 0025_webserver_domain_dns_record_status
 -- engine: postgres
@@ -3536,7 +3536,7 @@ BEGIN
 END
 $$;
 
--- folded migration: migrations/postgres/0026_webserver_domain_verification_file.up.sql
+-- baseline legacy block: migrations/postgres/0026_webserver_domain_verification_file.up.sql
 -- sdkwork:migration
 -- id: 0026_webserver_domain_verification_file
 -- engine: postgres
@@ -3609,7 +3609,7 @@ CREATE INDEX IF NOT EXISTS idx_webserver_domain_verification_file_tenant
     ON webserver_domain_verification_file (tenant_id, root_domain_id)
     WHERE deleted_at IS NULL;
 
--- folded migration: migrations/postgres/0027_webserver_tenant_integrity_and_active_indexes.up.sql
+-- baseline legacy block: migrations/postgres/0027_webserver_tenant_integrity_and_active_indexes.up.sql
 -- sdkwork:migration
 -- id: 0027_webserver_tenant_integrity_and_active_indexes
 -- engine: postgres
@@ -3705,7 +3705,7 @@ CREATE INDEX IF NOT EXISTS idx_webserver_cluster_instance_tenant_updated
 CREATE INDEX IF NOT EXISTS idx_webserver_cluster_event_tenant_occurred
     ON webserver_cluster_event (tenant_id, occurred_at DESC, id DESC);
 
--- folded migration: migrations/postgres/0028_webserver_plugin_catalog.up.sql
+-- baseline legacy block: migrations/postgres/0028_webserver_plugin_catalog.up.sql
 -- Per-owner plugin catalog.
 --
 -- The PC console previously kept this catalog in localStorage keyed by the IAM
@@ -3758,7 +3758,7 @@ CREATE INDEX IF NOT EXISTS idx_webserver_plugin_owner_updated
     ON webserver_plugin (tenant_id, user_id, updated_at DESC, id DESC)
     WHERE deleted_at IS NULL;
 
--- folded migration: migrations/postgres/0029_webserver_nginx_config_revision.up.sql
+-- baseline legacy block: migrations/postgres/0029_webserver_nginx_config_revision.up.sql
 -- Nginx configuration revision history.
 --
 -- `webserver_nginx_config` keeps only the current body, so an operator could
