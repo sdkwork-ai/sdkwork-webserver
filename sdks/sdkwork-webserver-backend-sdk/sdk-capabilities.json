@@ -1,0 +1,1418 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.sdk.capabilities",
+  "templateVersion": "1",
+  "sourceFingerprint": "sha256:ae185b82d72220c0892954ef3ccaab3504216459755df87c5426158b8e1b586c",
+  "generatedBy": "sdkwork-specs/tools/sync-sdk-docs.mjs",
+  "sdkFamily": "sdkwork-webserver-backend-sdk",
+  "sdkName": "sdkwork-webserver-backend-sdk",
+  "title": "SDKWork Webserver Backend API SDK",
+  "sdkOwner": "sdkwork-webserver",
+  "apiAuthority": "sdkwork-webserver-backend-api",
+  "apiPrefix": "/backend/v3/api",
+  "surface": "backend-api",
+  "protocol": "http-openapi",
+  "authModes": [
+    "api-key",
+    "dual-token"
+  ],
+  "primaryClient": null,
+  "packageName": "@sdkwork/webserver-backend-sdk",
+  "languages": [
+    {
+      "language": "typescript",
+      "packageName": "@sdkwork/webserver-backend-sdk",
+      "transportPackageName": "sdkwork-webserver-backend-sdk-generated-typescript",
+      "workspace": "sdkwork-webserver-backend-sdk-typescript",
+      "generatedOutput": "sdkwork-webserver-backend-sdk-typescript/generated/server-openapi",
+      "generatedReadme": "sdkwork-webserver-backend-sdk-typescript/generated/server-openapi/README.md",
+      "install": "npm install @sdkwork/webserver-backend-sdk",
+      "status": "materialized",
+      "version": "1.0.0"
+    },
+    {
+      "language": "python",
+      "packageName": "sdkwork-webserver-backend-sdk",
+      "transportPackageName": "sdkwork-webserver-backend-sdk-generated-typescript",
+      "workspace": "sdkwork-webserver-backend-sdk-python",
+      "generatedOutput": "sdkwork-webserver-backend-sdk-python/generated/server-openapi",
+      "generatedReadme": "sdkwork-webserver-backend-sdk-python/generated/server-openapi/README.md",
+      "install": "pip install sdkwork-webserver-backend-sdk",
+      "status": "materialized",
+      "version": "1.0.0"
+    },
+    {
+      "language": "go",
+      "packageName": "github.com/sdkwork/sdkwork-webserver-backend-sdk",
+      "transportPackageName": "sdkwork-webserver-backend-sdk-generated-typescript",
+      "workspace": "sdkwork-webserver-backend-sdk-go",
+      "generatedOutput": "sdkwork-webserver-backend-sdk-go/generated/server-openapi",
+      "generatedReadme": "sdkwork-webserver-backend-sdk-go/generated/server-openapi/README.md",
+      "install": "go get github.com/sdkwork/sdkwork-webserver-backend-sdk",
+      "status": "materialized",
+      "version": "1.0.0"
+    },
+    {
+      "language": "java",
+      "packageName": "com.sdkwork:sdkwork-webserver-backend-sdk",
+      "transportPackageName": "sdkwork-webserver-backend-sdk-generated-typescript",
+      "workspace": "sdkwork-webserver-backend-sdk-java",
+      "generatedOutput": "sdkwork-webserver-backend-sdk-java/generated/server-openapi",
+      "generatedReadme": "sdkwork-webserver-backend-sdk-java/generated/server-openapi/README.md",
+      "install": "mvn dependency:get -Dartifact=com.sdkwork:sdkwork-webserver-backend-sdk:LATEST",
+      "status": "materialized",
+      "version": "1.0.0"
+    },
+    {
+      "language": "kotlin",
+      "packageName": "com.sdkwork:sdkwork-webserver-backend-sdk",
+      "transportPackageName": "sdkwork-webserver-backend-sdk-generated-typescript",
+      "workspace": "sdkwork-webserver-backend-sdk-kotlin",
+      "generatedOutput": "sdkwork-webserver-backend-sdk-kotlin/generated/server-openapi",
+      "generatedReadme": "sdkwork-webserver-backend-sdk-kotlin/generated/server-openapi/README.md",
+      "install": "implementation(\"com.sdkwork:sdkwork-webserver-backend-sdk:LATEST\")",
+      "status": "materialized",
+      "version": "1.0.0"
+    },
+    {
+      "language": "rust",
+      "packageName": "sdkwork-webserver-backend-sdk",
+      "transportPackageName": "sdkwork-webserver-backend-sdk-generated-typescript",
+      "workspace": "sdkwork-webserver-backend-sdk-rust",
+      "generatedOutput": "sdkwork-webserver-backend-sdk-rust/generated/server-openapi",
+      "generatedReadme": "sdkwork-webserver-backend-sdk-rust/generated/server-openapi/README.md",
+      "install": "cargo add sdkwork-webserver-backend-sdk",
+      "status": "materialized",
+      "version": "1.0.0"
+    },
+    {
+      "language": "csharp",
+      "packageName": "SDKWork.WebserverBackendSdk",
+      "transportPackageName": "sdkwork-webserver-backend-sdk-generated-typescript",
+      "workspace": "sdkwork-webserver-backend-sdk-csharp",
+      "generatedOutput": "sdkwork-webserver-backend-sdk-csharp/generated/server-openapi",
+      "generatedReadme": "sdkwork-webserver-backend-sdk-csharp/generated/server-openapi/README.md",
+      "install": "dotnet add package SDKWork.WebserverBackendSdk",
+      "status": "materialized",
+      "version": "1.0.0"
+    },
+    {
+      "language": "swift",
+      "packageName": "sdkwork-webserver-backend-sdk",
+      "transportPackageName": "sdkwork-webserver-backend-sdk-generated-typescript",
+      "workspace": "sdkwork-webserver-backend-sdk-swift",
+      "generatedOutput": "sdkwork-webserver-backend-sdk-swift/generated/server-openapi",
+      "generatedReadme": "sdkwork-webserver-backend-sdk-swift/generated/server-openapi/README.md",
+      "install": "# Add package dependency: sdkwork-webserver-backend-sdk",
+      "status": "materialized",
+      "version": "1.0.0"
+    },
+    {
+      "language": "dart",
+      "packageName": "sdkwork_webserver_backend_sdk",
+      "transportPackageName": "sdkwork-webserver-backend-sdk-generated-typescript",
+      "workspace": "sdkwork-webserver-backend-sdk-dart",
+      "generatedOutput": "sdkwork-webserver-backend-sdk-dart/generated/server-openapi",
+      "generatedReadme": "sdkwork-webserver-backend-sdk-dart/generated/server-openapi/README.md",
+      "install": "dart pub add sdkwork_webserver_backend_sdk",
+      "status": "materialized",
+      "version": "1.0.0"
+    },
+    {
+      "language": "flutter",
+      "packageName": "sdkwork_webserver_backend_sdk",
+      "transportPackageName": "sdkwork-webserver-backend-sdk-generated-typescript",
+      "workspace": "sdkwork-webserver-backend-sdk-flutter",
+      "generatedOutput": "sdkwork-webserver-backend-sdk-flutter/generated/server-openapi",
+      "generatedReadme": "sdkwork-webserver-backend-sdk-flutter/generated/server-openapi/README.md",
+      "install": "flutter pub add sdkwork_webserver_backend_sdk",
+      "status": "materialized",
+      "version": "1.0.0"
+    },
+    {
+      "language": "php",
+      "packageName": "sdkwork/webserver-backend-sdk",
+      "transportPackageName": "sdkwork-webserver-backend-sdk-generated-typescript",
+      "workspace": "sdkwork-webserver-backend-sdk-php",
+      "generatedOutput": "sdkwork-webserver-backend-sdk-php/generated/server-openapi",
+      "generatedReadme": "sdkwork-webserver-backend-sdk-php/generated/server-openapi/README.md",
+      "install": "composer require sdkwork/webserver-backend-sdk",
+      "status": "materialized",
+      "version": "1.0.0"
+    },
+    {
+      "language": "ruby",
+      "packageName": "sdkwork-webserver-backend-sdk",
+      "transportPackageName": "sdkwork-webserver-backend-sdk-generated-typescript",
+      "workspace": "sdkwork-webserver-backend-sdk-ruby",
+      "generatedOutput": "sdkwork-webserver-backend-sdk-ruby/generated/server-openapi",
+      "generatedReadme": "sdkwork-webserver-backend-sdk-ruby/generated/server-openapi/README.md",
+      "install": "gem install sdkwork-webserver-backend-sdk",
+      "status": "materialized",
+      "version": "1.0.0"
+    }
+  ],
+  "resources": [
+    {
+      "name": "agent",
+      "tag": "agent",
+      "operations": [
+        {
+          "operationId": "heartbeat",
+          "callPath": "agent.heartbeat",
+          "action": "heartbeat",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/agent/heartbeat",
+          "auth": "api-key",
+          "summary": "Report an edge-agent heartbeat"
+        },
+        {
+          "operationId": "retrieve",
+          "callPath": "agent.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/agent/sync",
+          "auth": "api-key",
+          "summary": "Retrieve the Nginx configuration and certificate bundle"
+        }
+      ]
+    },
+    {
+      "name": "application.applications",
+      "tag": "application",
+      "operations": [
+        {
+          "operationId": "applications.list",
+          "callPath": "application.applications.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/applications",
+          "auth": "dual-token",
+          "summary": "List managed applications"
+        },
+        {
+          "operationId": "applications.create",
+          "callPath": "application.applications.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/applications",
+          "auth": "dual-token",
+          "summary": "Create a managed application"
+        },
+        {
+          "operationId": "applications.retrieve",
+          "callPath": "application.applications.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/applications/{applicationId}",
+          "auth": "dual-token",
+          "summary": "Retrieve a managed application"
+        },
+        {
+          "operationId": "applications.update",
+          "callPath": "application.applications.update",
+          "action": "update",
+          "httpMethod": "PATCH",
+          "path": "/backend/v3/api/applications/{applicationId}",
+          "auth": "dual-token",
+          "summary": "Update a managed application"
+        },
+        {
+          "operationId": "applications.delete",
+          "callPath": "application.applications.delete",
+          "action": "delete",
+          "httpMethod": "DELETE",
+          "path": "/backend/v3/api/applications/{applicationId}",
+          "auth": "dual-token",
+          "summary": "Delete a managed application"
+        },
+        {
+          "operationId": "applications.activate",
+          "callPath": "application.applications.activate",
+          "action": "activate",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/applications/{applicationId}/activate",
+          "auth": "dual-token",
+          "summary": "Activate a managed application"
+        },
+        {
+          "operationId": "applications.pause",
+          "callPath": "application.applications.pause",
+          "action": "pause",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/applications/{applicationId}/pause",
+          "auth": "dual-token",
+          "summary": "Pause a managed application"
+        }
+      ]
+    },
+    {
+      "name": "applicationDeployment.applications.deployments",
+      "tag": "applicationDeployment",
+      "operations": [
+        {
+          "operationId": "applications.deployments.list",
+          "callPath": "applicationDeployment.applications.deployments.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/applications/{applicationId}/deployments",
+          "auth": "dual-token",
+          "summary": "List application deployments"
+        }
+      ]
+    },
+    {
+      "name": "applicationDomain.applications.domains",
+      "tag": "applicationDomain",
+      "operations": [
+        {
+          "operationId": "applications.domains.list",
+          "callPath": "applicationDomain.applications.domains.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/applications/{applicationId}/domains",
+          "auth": "dual-token",
+          "summary": "List application domains"
+        },
+        {
+          "operationId": "applications.domains.create",
+          "callPath": "applicationDomain.applications.domains.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/applications/{applicationId}/domains",
+          "auth": "dual-token",
+          "summary": "Bind a public domain to an application"
+        },
+        {
+          "operationId": "applications.domains.delete",
+          "callPath": "applicationDomain.applications.domains.delete",
+          "action": "delete",
+          "httpMethod": "DELETE",
+          "path": "/backend/v3/api/applications/{applicationId}/domains/{domainId}",
+          "auth": "dual-token",
+          "summary": "Unbind an application public domain"
+        },
+        {
+          "operationId": "applications.domains.verify",
+          "callPath": "applicationDomain.applications.domains.verify",
+          "action": "verify",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/applications/{applicationId}/domains/{domainId}/verify",
+          "auth": "dual-token",
+          "summary": "Create or check an application-domain ownership challenge"
+        }
+      ]
+    },
+    {
+      "name": "applicationSourceVersion.applications.sourceVersions",
+      "tag": "applicationSourceVersion",
+      "operations": [
+        {
+          "operationId": "applications.sourceVersions.list",
+          "callPath": "applicationSourceVersion.applications.sourceVersions.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/applications/{applicationId}/source_versions",
+          "auth": "dual-token",
+          "summary": "List immutable application source versions"
+        },
+        {
+          "operationId": "applications.sourceVersions.create",
+          "callPath": "applicationSourceVersion.applications.sourceVersions.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/applications/{applicationId}/source_versions",
+          "auth": "dual-token",
+          "summary": "Register an immutable Drive-backed application source version"
+        },
+        {
+          "operationId": "applications.sourceVersions.retrieve",
+          "callPath": "applicationSourceVersion.applications.sourceVersions.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/applications/{applicationId}/source_versions/{sourceVersionId}",
+          "auth": "dual-token",
+          "summary": "Retrieve an application source version"
+        }
+      ]
+    },
+    {
+      "name": "applicationSourceVersion.applications.sourceVersions.gitImport",
+      "tag": "applicationSourceVersion",
+      "operations": [
+        {
+          "operationId": "applications.sourceVersions.gitImport.create",
+          "callPath": "applicationSourceVersion.applications.sourceVersions.gitImport.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/applications/{applicationId}/source_versions/git_import",
+          "auth": "dual-token",
+          "summary": "Import an immutable application source version from a public Git repository"
+        }
+      ]
+    },
+    {
+      "name": "certificate.applications.domains.listenerCertificateBindings",
+      "tag": "certificate",
+      "operations": [
+        {
+          "operationId": "applications.domains.listenerCertificateBindings.list",
+          "callPath": "certificate.applications.domains.listenerCertificateBindings.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/applications/{applicationId}/domains/{domainId}/listener_certificate_bindings",
+          "auth": "dual-token",
+          "summary": "List certificates active on an application domain listener"
+        },
+        {
+          "operationId": "applications.domains.listenerCertificateBindings.create",
+          "callPath": "certificate.applications.domains.listenerCertificateBindings.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/applications/{applicationId}/domains/{domainId}/listener_certificate_bindings",
+          "auth": "dual-token",
+          "summary": "Bind a certificate version to an application domain listener"
+        },
+        {
+          "operationId": "applications.domains.listenerCertificateBindings.delete",
+          "callPath": "certificate.applications.domains.listenerCertificateBindings.delete",
+          "action": "delete",
+          "httpMethod": "DELETE",
+          "path": "/backend/v3/api/applications/{applicationId}/domains/{domainId}/listener_certificate_bindings/{bindingId}",
+          "auth": "dual-token",
+          "summary": "Remove a certificate from an application domain listener"
+        }
+      ]
+    },
+    {
+      "name": "certificate.certificates",
+      "tag": "certificate",
+      "operations": [
+        {
+          "operationId": "certificates.list",
+          "callPath": "certificate.certificates.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/certificates",
+          "auth": "dual-token",
+          "summary": "List canonical certificates"
+        },
+        {
+          "operationId": "certificates.issue",
+          "callPath": "certificate.certificates.issue",
+          "action": "issue",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/certificates/issue",
+          "auth": "dual-token",
+          "summary": "Issue a canonical certificate"
+        },
+        {
+          "operationId": "certificates.update",
+          "callPath": "certificate.certificates.update",
+          "action": "update",
+          "httpMethod": "PUT",
+          "path": "/backend/v3/api/certificates/{certificateId}",
+          "auth": "dual-token",
+          "summary": "Update certificate automatic renewal policy"
+        },
+        {
+          "operationId": "certificates.delete",
+          "callPath": "certificate.certificates.delete",
+          "action": "delete",
+          "httpMethod": "DELETE",
+          "path": "/backend/v3/api/certificates/{certificateId}",
+          "auth": "dual-token",
+          "summary": "Soft-delete a certificate and release its domain identifiers"
+        },
+        {
+          "operationId": "certificates.renew",
+          "callPath": "certificate.certificates.renew",
+          "action": "renew",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/certificates/{certificateId}/renew",
+          "auth": "dual-token",
+          "summary": "Renew a canonical certificate now"
+        },
+        {
+          "operationId": "certificates.revoke",
+          "callPath": "certificate.certificates.revoke",
+          "action": "revoke",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/certificates/{certificateId}/revoke",
+          "auth": "dual-token",
+          "summary": "Revoke a canonical certificate"
+        }
+      ]
+    },
+    {
+      "name": "certificate.certificates.operations",
+      "tag": "certificate",
+      "operations": [
+        {
+          "operationId": "certificates.operations.retrieve",
+          "callPath": "certificate.certificates.operations.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/certificates/operations/{operationId}",
+          "auth": "dual-token",
+          "summary": "Retrieve a certificate operation"
+        }
+      ]
+    },
+    {
+      "name": "certificate.dnsAccounts",
+      "tag": "certificate",
+      "operations": [
+        {
+          "operationId": "dnsAccounts.list",
+          "callPath": "certificate.dnsAccounts.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/dns_accounts",
+          "auth": "dual-token",
+          "summary": "List the cloud DNS accounts this edge can present challenges with"
+        }
+      ]
+    },
+    {
+      "name": "certificateDistribution.certificates.distribution",
+      "tag": "certificateDistribution",
+      "operations": [
+        {
+          "operationId": "certificates.distribution.list",
+          "callPath": "certificateDistribution.certificates.distribution.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/certificate_distribution",
+          "auth": "dual-token",
+          "summary": "List certificate manifest convergence by server"
+        }
+      ]
+    },
+    {
+      "name": "cluster.clusters",
+      "tag": "cluster",
+      "operations": [
+        {
+          "operationId": "clusters.list",
+          "callPath": "cluster.clusters.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/clusters",
+          "auth": "dual-token",
+          "summary": "List Web Server clusters"
+        },
+        {
+          "operationId": "clusters.create",
+          "callPath": "cluster.clusters.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/clusters",
+          "auth": "dual-token",
+          "summary": "Create a Web Server cluster"
+        },
+        {
+          "operationId": "clusters.retrieve",
+          "callPath": "cluster.clusters.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/clusters/{clusterId}",
+          "auth": "dual-token",
+          "summary": "Retrieve a Web Server cluster"
+        },
+        {
+          "operationId": "clusters.update",
+          "callPath": "cluster.clusters.update",
+          "action": "update",
+          "httpMethod": "PATCH",
+          "path": "/backend/v3/api/clusters/{clusterId}",
+          "auth": "dual-token",
+          "summary": "Update a Web Server cluster"
+        },
+        {
+          "operationId": "clusters.delete",
+          "callPath": "cluster.clusters.delete",
+          "action": "delete",
+          "httpMethod": "DELETE",
+          "path": "/backend/v3/api/clusters/{clusterId}",
+          "auth": "dual-token",
+          "summary": "Delete an empty Web Server cluster"
+        },
+        {
+          "operationId": "clusters.sync",
+          "callPath": "cluster.clusters.sync",
+          "action": "sync",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/clusters/{clusterId}/sync",
+          "auth": "dual-token",
+          "summary": "Publish a desired-state revision to every instance of the cluster"
+        }
+      ]
+    },
+    {
+      "name": "cluster.clusters.events",
+      "tag": "cluster",
+      "operations": [
+        {
+          "operationId": "clusters.events.list",
+          "callPath": "cluster.clusters.events.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/clusters/events",
+          "auth": "dual-token",
+          "summary": "List cluster lifecycle events"
+        }
+      ]
+    },
+    {
+      "name": "cluster.clusters.hosts",
+      "tag": "cluster",
+      "operations": [
+        {
+          "operationId": "clusters.hosts.list",
+          "callPath": "cluster.clusters.hosts.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/clusters/hosts",
+          "auth": "dual-token",
+          "summary": "List cluster hosts with system and network identity"
+        },
+        {
+          "operationId": "clusters.hosts.retrieve",
+          "callPath": "cluster.clusters.hosts.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/clusters/hosts/{hostId}",
+          "auth": "dual-token",
+          "summary": "Retrieve a cluster host"
+        },
+        {
+          "operationId": "clusters.hosts.update",
+          "callPath": "cluster.clusters.hosts.update",
+          "action": "update",
+          "httpMethod": "PATCH",
+          "path": "/backend/v3/api/clusters/hosts/{hostId}",
+          "auth": "dual-token",
+          "summary": "Rename a host or reassign it to another cluster"
+        },
+        {
+          "operationId": "clusters.hosts.delete",
+          "callPath": "cluster.clusters.hosts.delete",
+          "action": "delete",
+          "httpMethod": "DELETE",
+          "path": "/backend/v3/api/clusters/hosts/{hostId}",
+          "auth": "dual-token",
+          "summary": "Remove an instance-free host from the cluster inventory"
+        }
+      ]
+    },
+    {
+      "name": "cluster.clusters.instances",
+      "tag": "cluster",
+      "operations": [
+        {
+          "operationId": "clusters.instances.list",
+          "callPath": "cluster.clusters.instances.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/clusters/instances",
+          "auth": "dual-token",
+          "summary": "List webserver process instances with liveness state"
+        },
+        {
+          "operationId": "clusters.instances.retrieve",
+          "callPath": "cluster.clusters.instances.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/clusters/instances/{instanceId}",
+          "auth": "dual-token",
+          "summary": "Retrieve a webserver process instance"
+        },
+        {
+          "operationId": "clusters.instances.update",
+          "callPath": "cluster.clusters.instances.update",
+          "action": "update",
+          "httpMethod": "PATCH",
+          "path": "/backend/v3/api/clusters/instances/{instanceId}",
+          "auth": "dual-token",
+          "summary": "Update an instance display name, status, or advertised endpoint"
+        },
+        {
+          "operationId": "clusters.instances.delete",
+          "callPath": "cluster.clusters.instances.delete",
+          "action": "delete",
+          "httpMethod": "DELETE",
+          "path": "/backend/v3/api/clusters/instances/{instanceId}",
+          "auth": "dual-token",
+          "summary": "Unregister a webserver process instance"
+        },
+        {
+          "operationId": "clusters.instances.probe",
+          "callPath": "cluster.clusters.instances.probe",
+          "action": "probe",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/clusters/instances/{instanceId}/probe",
+          "auth": "dual-token",
+          "summary": "Probe one instance's connectivity and record the outcome"
+        },
+        {
+          "operationId": "clusters.instances.drain",
+          "callPath": "cluster.clusters.instances.drain",
+          "action": "drain",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/clusters/instances/{instanceId}/drain",
+          "auth": "dual-token",
+          "summary": "Gracefully drain one instance out of routing"
+        },
+        {
+          "operationId": "clusters.instances.undrain",
+          "callPath": "cluster.clusters.instances.undrain",
+          "action": "undrain",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/clusters/instances/{instanceId}/undrain",
+          "auth": "dual-token",
+          "summary": "Clear the drain flag and restore routing participation"
+        },
+        {
+          "operationId": "clusters.instances.cordon",
+          "callPath": "cluster.clusters.instances.cordon",
+          "action": "cordon",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/clusters/instances/{instanceId}/cordon",
+          "auth": "dual-token",
+          "summary": "Cordon one instance out of routing without draining it"
+        },
+        {
+          "operationId": "clusters.instances.uncordon",
+          "callPath": "cluster.clusters.instances.uncordon",
+          "action": "uncordon",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/clusters/instances/{instanceId}/uncordon",
+          "auth": "dual-token",
+          "summary": "Uncordon one instance back into routing"
+        }
+      ]
+    },
+    {
+      "name": "cluster.clusters.instances.heartbeats",
+      "tag": "cluster",
+      "operations": [
+        {
+          "operationId": "clusters.instances.heartbeats.list",
+          "callPath": "cluster.clusters.instances.heartbeats.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/clusters/instances/{instanceId}/heartbeats",
+          "auth": "dual-token",
+          "summary": "List one instance's stored heartbeat samples"
+        }
+      ]
+    },
+    {
+      "name": "cluster.clusters.instances.metrics",
+      "tag": "cluster",
+      "operations": [
+        {
+          "operationId": "clusters.instances.metrics.list",
+          "callPath": "cluster.clusters.instances.metrics.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/clusters/instances/{instanceId}/metrics/history",
+          "auth": "dual-token",
+          "summary": "List one instance's heartbeat metric samples for trend charts"
+        }
+      ]
+    },
+    {
+      "name": "cluster.clusters.messages",
+      "tag": "cluster",
+      "operations": [
+        {
+          "operationId": "clusters.messages.create",
+          "callPath": "cluster.clusters.messages.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/clusters/messages",
+          "auth": "dual-token",
+          "summary": "Enqueue a peer message to one instance or broadcast to online members"
+        }
+      ]
+    },
+    {
+      "name": "cluster.clusters.overview",
+      "tag": "cluster",
+      "operations": [
+        {
+          "operationId": "clusters.overview.retrieve",
+          "callPath": "cluster.clusters.overview.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/clusters/overview",
+          "auth": "dual-token",
+          "summary": "Retrieve the cluster health overview for status polling"
+        }
+      ]
+    },
+    {
+      "name": "domain.domains",
+      "tag": "domain",
+      "operations": [
+        {
+          "operationId": "domains.list",
+          "callPath": "domain.domains.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/domains",
+          "auth": "dual-token",
+          "summary": "List tenant custom domain assets"
+        },
+        {
+          "operationId": "domains.create",
+          "callPath": "domain.domains.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/domains",
+          "auth": "dual-token",
+          "summary": "Register a tenant custom domain asset"
+        },
+        {
+          "operationId": "domains.retrieve",
+          "callPath": "domain.domains.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/domains/{domainId}",
+          "auth": "dual-token",
+          "summary": "Retrieve one tenant custom domain asset"
+        },
+        {
+          "operationId": "domains.delete",
+          "callPath": "domain.domains.delete",
+          "action": "delete",
+          "httpMethod": "DELETE",
+          "path": "/backend/v3/api/domains/{domainId}",
+          "auth": "dual-token",
+          "summary": "Delete an unbound tenant custom domain asset"
+        },
+        {
+          "operationId": "domains.verify",
+          "callPath": "domain.domains.verify",
+          "action": "verify",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/domains/{domainId}/verify",
+          "auth": "dual-token",
+          "summary": "Create or check a tenant custom-domain ownership challenge"
+        }
+      ]
+    },
+    {
+      "name": "domain.domains.applicationBinding",
+      "tag": "domain",
+      "operations": [
+        {
+          "operationId": "domains.applicationBinding.update",
+          "callPath": "domain.domains.applicationBinding.update",
+          "action": "update",
+          "httpMethod": "PUT",
+          "path": "/backend/v3/api/domains/{domainId}/application_binding",
+          "auth": "dual-token",
+          "summary": "Bind a tenant custom domain to an application"
+        },
+        {
+          "operationId": "domains.applicationBinding.delete",
+          "callPath": "domain.domains.applicationBinding.delete",
+          "action": "delete",
+          "httpMethod": "DELETE",
+          "path": "/backend/v3/api/domains/{domainId}/application_binding",
+          "auth": "dual-token",
+          "summary": "Unbind a tenant custom domain from its application"
+        }
+      ]
+    },
+    {
+      "name": "domain.rootDomains",
+      "tag": "domain",
+      "operations": [
+        {
+          "operationId": "rootDomains.list",
+          "callPath": "domain.rootDomains.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/root_domains",
+          "auth": "dual-token",
+          "summary": "List tenant root-domain Zones"
+        },
+        {
+          "operationId": "rootDomains.create",
+          "callPath": "domain.rootDomains.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/root_domains",
+          "auth": "dual-token",
+          "summary": "Define a tenant root-domain Zone"
+        },
+        {
+          "operationId": "rootDomains.retrieve",
+          "callPath": "domain.rootDomains.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/root_domains/{rootDomainId}",
+          "auth": "dual-token",
+          "summary": "Retrieve a tenant root-domain Zone"
+        },
+        {
+          "operationId": "rootDomains.update",
+          "callPath": "domain.rootDomains.update",
+          "action": "update",
+          "httpMethod": "PATCH",
+          "path": "/backend/v3/api/root_domains/{rootDomainId}",
+          "auth": "dual-token",
+          "summary": "Edit a tenant root-domain Zone"
+        },
+        {
+          "operationId": "rootDomains.delete",
+          "callPath": "domain.rootDomains.delete",
+          "action": "delete",
+          "httpMethod": "DELETE",
+          "path": "/backend/v3/api/root_domains/{rootDomainId}",
+          "auth": "dual-token",
+          "summary": "Delete an empty tenant root-domain Zone"
+        }
+      ]
+    },
+    {
+      "name": "domain.rootDomains.dnsRecords",
+      "tag": "domain",
+      "operations": [
+        {
+          "operationId": "rootDomains.dnsRecords.list",
+          "callPath": "domain.rootDomains.dnsRecords.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/root_domains/{rootDomainId}/dns_records",
+          "auth": "dual-token",
+          "summary": "List a root-domain Zone's synced DNS resolution records"
+        },
+        {
+          "operationId": "rootDomains.dnsRecords.create",
+          "callPath": "domain.rootDomains.dnsRecords.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/root_domains/{rootDomainId}/dns_records",
+          "auth": "dual-token",
+          "summary": "Create a resolution record through the Zone's cloud account"
+        },
+        {
+          "operationId": "rootDomains.dnsRecords.update",
+          "callPath": "domain.rootDomains.dnsRecords.update",
+          "action": "update",
+          "httpMethod": "PATCH",
+          "path": "/backend/v3/api/root_domains/{rootDomainId}/dns_records/{recordId}",
+          "auth": "dual-token",
+          "summary": "Replace a resolution record in place through the Zone's cloud account"
+        },
+        {
+          "operationId": "rootDomains.dnsRecords.delete",
+          "callPath": "domain.rootDomains.dnsRecords.delete",
+          "action": "delete",
+          "httpMethod": "DELETE",
+          "path": "/backend/v3/api/root_domains/{rootDomainId}/dns_records/{recordId}",
+          "auth": "dual-token",
+          "summary": "Delete a resolution record through the Zone's cloud account"
+        },
+        {
+          "operationId": "rootDomains.dnsRecords.sync",
+          "callPath": "domain.rootDomains.dnsRecords.sync",
+          "action": "sync",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/root_domains/{rootDomainId}/dns_records/sync",
+          "auth": "dual-token",
+          "summary": "Sync a root-domain Zone's resolution records through its cloud account"
+        }
+      ]
+    },
+    {
+      "name": "domain.rootDomains.dnsRecords.status",
+      "tag": "domain",
+      "operations": [
+        {
+          "operationId": "rootDomains.dnsRecords.status.update",
+          "callPath": "domain.rootDomains.dnsRecords.status.update",
+          "action": "update",
+          "httpMethod": "PATCH",
+          "path": "/backend/v3/api/root_domains/{rootDomainId}/dns_records/{recordId}/status",
+          "auth": "dual-token",
+          "summary": "Pause a resolution record or resume it"
+        }
+      ]
+    },
+    {
+      "name": "domain.rootDomains.subdomains",
+      "tag": "domain",
+      "operations": [
+        {
+          "operationId": "rootDomains.subdomains.list",
+          "callPath": "domain.rootDomains.subdomains.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/root_domains/{rootDomainId}/subdomains",
+          "auth": "dual-token",
+          "summary": "List publishable hostnames in a root-domain Zone"
+        },
+        {
+          "operationId": "rootDomains.subdomains.create",
+          "callPath": "domain.rootDomains.subdomains.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/root_domains/{rootDomainId}/subdomains",
+          "auth": "dual-token",
+          "summary": "Add a publishable hostname to a root-domain Zone"
+        }
+      ]
+    },
+    {
+      "name": "domain.rootDomains.verificationFiles",
+      "tag": "domain",
+      "operations": [
+        {
+          "operationId": "rootDomains.verificationFiles.list",
+          "callPath": "domain.rootDomains.verificationFiles.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/root_domains/{rootDomainId}/verification_files",
+          "auth": "dual-token",
+          "summary": "List the root domain's domain-ownership verification files"
+        },
+        {
+          "operationId": "rootDomains.verificationFiles.create",
+          "callPath": "domain.rootDomains.verificationFiles.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/root_domains/{rootDomainId}/verification_files",
+          "auth": "dual-token",
+          "summary": "Register (or replace) a verification file on the root domain"
+        },
+        {
+          "operationId": "rootDomains.verificationFiles.delete",
+          "callPath": "domain.rootDomains.verificationFiles.delete",
+          "action": "delete",
+          "httpMethod": "DELETE",
+          "path": "/backend/v3/api/root_domains/{rootDomainId}/verification_files/{fileId}",
+          "auth": "dual-token",
+          "summary": "Delete one verification file from the root domain"
+        },
+        {
+          "operationId": "rootDomains.verificationFiles.check",
+          "callPath": "domain.rootDomains.verificationFiles.check",
+          "action": "check",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/root_domains/{rootDomainId}/verification_files/{fileId}/check",
+          "auth": "dual-token",
+          "summary": "Self-check one verification file"
+        }
+      ]
+    },
+    {
+      "name": "metricsSummary.metricsSummaries",
+      "tag": "metricsSummary",
+      "operations": [
+        {
+          "operationId": "metricsSummaries.retrieve",
+          "callPath": "metricsSummary.metricsSummaries.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/metrics_summaries",
+          "auth": "dual-token",
+          "summary": "Retrieve the dashboard metric summary of the caller's own tenant"
+        }
+      ]
+    },
+    {
+      "name": "metricsSummary.platformMetricsSummaries",
+      "tag": "metricsSummary",
+      "operations": [
+        {
+          "operationId": "platformMetricsSummaries.retrieve",
+          "callPath": "metricsSummary.platformMetricsSummaries.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/platform_metrics_summaries",
+          "auth": "dual-token",
+          "summary": "Retrieve the dashboard metric summary of every tenant"
+        }
+      ]
+    },
+    {
+      "name": "nginx.configs",
+      "tag": "nginx",
+      "operations": [
+        {
+          "operationId": "configs.retrieve",
+          "callPath": "nginx.configs.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/nginx/etc/{configId}",
+          "auth": "dual-token",
+          "summary": "Retrieve an Nginx configuration"
+        },
+        {
+          "operationId": "configs.update",
+          "callPath": "nginx.configs.update",
+          "action": "update",
+          "httpMethod": "PUT",
+          "path": "/backend/v3/api/nginx/etc/{configId}",
+          "auth": "dual-token",
+          "summary": "Update an Nginx configuration"
+        },
+        {
+          "operationId": "configs.validate",
+          "callPath": "nginx.configs.validate",
+          "action": "validate",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/nginx/etc/{configId}/validate",
+          "auth": "dual-token",
+          "summary": "Validate an Nginx configuration"
+        },
+        {
+          "operationId": "configs.deploy",
+          "callPath": "nginx.configs.deploy",
+          "action": "deploy",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/nginx/etc/{configId}/deploy",
+          "auth": "dual-token",
+          "summary": "Deploy an Nginx configuration"
+        }
+      ]
+    },
+    {
+      "name": "nginx.configs.revisions",
+      "tag": "nginx",
+      "operations": [
+        {
+          "operationId": "configs.revisions.list",
+          "callPath": "nginx.configs.revisions.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/nginx/etc/{configId}/revisions",
+          "auth": "dual-token",
+          "summary": "List an Nginx configuration's revisions"
+        },
+        {
+          "operationId": "configs.revisions.retrieve",
+          "callPath": "nginx.configs.revisions.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/nginx/etc/{configId}/revisions/{versionNo}",
+          "auth": "dual-token",
+          "summary": "Retrieve one Nginx configuration revision"
+        },
+        {
+          "operationId": "configs.revisions.rollback",
+          "callPath": "nginx.configs.revisions.rollback",
+          "action": "rollback",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/nginx/etc/{configId}/revisions/{versionNo}/rollback",
+          "auth": "dual-token",
+          "summary": "Roll an Nginx configuration back to a revision"
+        }
+      ]
+    },
+    {
+      "name": "plugin.plugins",
+      "tag": "plugin",
+      "operations": [
+        {
+          "operationId": "plugins.list",
+          "callPath": "plugin.plugins.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/plugins",
+          "auth": "dual-token",
+          "summary": "List the caller's plugin catalog"
+        },
+        {
+          "operationId": "plugins.create",
+          "callPath": "plugin.plugins.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/plugins",
+          "auth": "dual-token",
+          "summary": "Create a plugin catalog record"
+        },
+        {
+          "operationId": "plugins.retrieve",
+          "callPath": "plugin.plugins.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/plugins/{pluginId}",
+          "auth": "dual-token",
+          "summary": "Retrieve one plugin catalog record"
+        },
+        {
+          "operationId": "plugins.update",
+          "callPath": "plugin.plugins.update",
+          "action": "update",
+          "httpMethod": "PATCH",
+          "path": "/backend/v3/api/plugins/{pluginId}",
+          "auth": "dual-token",
+          "summary": "Update one plugin catalog record"
+        },
+        {
+          "operationId": "plugins.delete",
+          "callPath": "plugin.plugins.delete",
+          "action": "delete",
+          "httpMethod": "DELETE",
+          "path": "/backend/v3/api/plugins/{pluginId}",
+          "auth": "dual-token",
+          "summary": "Delete one plugin catalog record"
+        }
+      ]
+    },
+    {
+      "name": "serverFile.serverFiles.node.directory",
+      "tag": "serverFile",
+      "operations": [
+        {
+          "operationId": "serverFiles.node.directory.list",
+          "callPath": "serverFile.serverFiles.node.directory.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/server_files/nodes/{nodeId}/directory",
+          "auth": "dual-token",
+          "summary": "Browse a deployment node directory"
+        }
+      ]
+    },
+    {
+      "name": "serverFile.serverFiles.node.file",
+      "tag": "serverFile",
+      "operations": [
+        {
+          "operationId": "serverFiles.node.file.retrieve",
+          "callPath": "serverFile.serverFiles.node.file.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/server_files/nodes/{nodeId}/files/{filePath}",
+          "auth": "dual-token",
+          "summary": "Read a text file on a deployment node"
+        }
+      ]
+    },
+    {
+      "name": "serverFile.serverFiles.node.operations",
+      "tag": "serverFile",
+      "operations": [
+        {
+          "operationId": "serverFiles.node.operations.list",
+          "callPath": "serverFile.serverFiles.node.operations.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/server_files/nodes/{nodeId}/operations",
+          "auth": "dual-token",
+          "summary": "List operations available for a project directory"
+        },
+        {
+          "operationId": "serverFiles.node.operations.create",
+          "callPath": "serverFile.serverFiles.node.operations.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/server_files/nodes/{nodeId}/operations",
+          "auth": "dual-token",
+          "summary": "Run a project operation on a deployment node"
+        }
+      ]
+    },
+    {
+      "name": "serverFile.serverFiles.nodes",
+      "tag": "serverFile",
+      "operations": [
+        {
+          "operationId": "serverFiles.nodes.list",
+          "callPath": "serverFile.serverFiles.nodes.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/server_files/nodes",
+          "auth": "dual-token",
+          "summary": "List Server Files deployment nodes"
+        }
+      ]
+    },
+    {
+      "name": "trafficUsage.platformTrafficUsages",
+      "tag": "trafficUsage",
+      "operations": [
+        {
+          "operationId": "platformTrafficUsages.retrieve",
+          "callPath": "trafficUsage.platformTrafficUsages.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/platform_traffic_usage",
+          "auth": "dual-token",
+          "summary": "Retrieve aggregated traffic usage of every tenant"
+        }
+      ]
+    },
+    {
+      "name": "trafficUsage.trafficUsages",
+      "tag": "trafficUsage",
+      "operations": [
+        {
+          "operationId": "trafficUsages.retrieve",
+          "callPath": "trafficUsage.trafficUsages.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/traffic_usage",
+          "auth": "dual-token",
+          "summary": "Retrieve aggregated traffic usage of the caller's own tenant"
+        }
+      ]
+    },
+    {
+      "name": "tunnel.tunnelMachines",
+      "tag": "tunnel",
+      "operations": [
+        {
+          "operationId": "tunnelMachines.list",
+          "callPath": "tunnel.tunnelMachines.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/tunnel_machines",
+          "auth": "dual-token",
+          "summary": "List the tunnel connector machines this gateway manages"
+        },
+        {
+          "operationId": "tunnelMachines.retrieve",
+          "callPath": "tunnel.tunnelMachines.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/tunnel_machines/{deviceId}",
+          "auth": "dual-token",
+          "summary": "Retrieve one managed tunnel machine"
+        }
+      ]
+    },
+    {
+      "name": "tunnel.tunnelMachines.enabled",
+      "tag": "tunnel",
+      "operations": [
+        {
+          "operationId": "tunnelMachines.enabled.update",
+          "callPath": "tunnel.tunnelMachines.enabled.update",
+          "action": "update",
+          "httpMethod": "PUT",
+          "path": "/backend/v3/api/tunnel_machines/{deviceId}/enabled",
+          "auth": "dual-token",
+          "summary": "Switch one tunnel machine on or off"
+        }
+      ]
+    },
+    {
+      "name": "tunnel.tunnelMachines.routes",
+      "tag": "tunnel",
+      "operations": [
+        {
+          "operationId": "tunnelMachines.routes.create",
+          "callPath": "tunnel.tunnelMachines.routes.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/tunnel_machines/{deviceId}/routes",
+          "auth": "dual-token",
+          "summary": "Declare a route for one tunnel machine"
+        },
+        {
+          "operationId": "tunnelMachines.routes.delete",
+          "callPath": "tunnel.tunnelMachines.routes.delete",
+          "action": "delete",
+          "httpMethod": "DELETE",
+          "path": "/backend/v3/api/tunnel_machines/{deviceId}/routes/{routeId}",
+          "auth": "dual-token",
+          "summary": "Remove one route from a tunnel machine"
+        }
+      ]
+    },
+    {
+      "name": "webserverConfig.webserverConfigs",
+      "tag": "webserverConfig",
+      "operations": [
+        {
+          "operationId": "webserverConfigs.list",
+          "callPath": "webserverConfig.webserverConfigs.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/webserver_configs",
+          "auth": "dual-token",
+          "summary": "List the managed Web Server configuration catalog"
+        },
+        {
+          "operationId": "webserverConfigs.retrieve",
+          "callPath": "webserverConfig.webserverConfigs.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/webserver_configs/{configId}",
+          "auth": "dual-token",
+          "summary": "Read one managed configuration file"
+        },
+        {
+          "operationId": "webserverConfigs.update",
+          "callPath": "webserverConfig.webserverConfigs.update",
+          "action": "update",
+          "httpMethod": "PUT",
+          "path": "/backend/v3/api/webserver_configs/{configId}",
+          "auth": "dual-token",
+          "summary": "Validate and atomically overwrite one managed configuration file"
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "workspace": "",
+      "role": "",
+      "required": true,
+      "apiAuthority": null,
+      "apiPrefix": null,
+      "packageByLanguage": {}
+    }
+  ],
+  "docs": {
+    "readme": "README.md",
+    "agents": "AGENTS.md",
+    "capabilities": "sdk-capabilities.json",
+    "skill": "skills/webserver-backend-sdk-integration/SKILL.md",
+    "repoIndex": "sdks/README.md",
+    "generatedReadmes": [
+      "sdkwork-webserver-backend-sdk-typescript/generated/server-openapi/README.md",
+      "sdkwork-webserver-backend-sdk-python/generated/server-openapi/README.md",
+      "sdkwork-webserver-backend-sdk-go/generated/server-openapi/README.md",
+      "sdkwork-webserver-backend-sdk-java/generated/server-openapi/README.md",
+      "sdkwork-webserver-backend-sdk-kotlin/generated/server-openapi/README.md",
+      "sdkwork-webserver-backend-sdk-rust/generated/server-openapi/README.md",
+      "sdkwork-webserver-backend-sdk-csharp/generated/server-openapi/README.md",
+      "sdkwork-webserver-backend-sdk-swift/generated/server-openapi/README.md",
+      "sdkwork-webserver-backend-sdk-dart/generated/server-openapi/README.md",
+      "sdkwork-webserver-backend-sdk-flutter/generated/server-openapi/README.md",
+      "sdkwork-webserver-backend-sdk-php/generated/server-openapi/README.md",
+      "sdkwork-webserver-backend-sdk-ruby/generated/server-openapi/README.md"
+    ]
+  },
+  "regenerate": {
+    "generate": "node sdks/sdkwork-webserver-backend-sdk/bin/generate-sdk.mjs",
+    "syncDocs": "node ../sdkwork-specs/tools/sync-sdk-docs.mjs --repo .",
+    "checkDocs": "node ../sdkwork-specs/tools/check-sdk-docs-standard.mjs --repo .",
+    "verify": [
+      "node --input-type=module -e \"import { readFileSync } from 'node:fs'; JSON.parse(readFileSync('specs/component.spec.json','utf8'));\"",
+      "node tools/materialize_web_phase1_contracts.mjs",
+      "node sdks/sdkwork-webserver-backend-sdk/bin/generate-sdk.mjs"
+    ]
+  },
+  "constraints": [
+    "no-raw-http-for-missing-methods",
+    "no-generated-output-edits",
+    "no-local-dto-forks",
+    "no-manual-auth-headers",
+    "no-tenant-selector-parameters",
+    "no-client-generated-trace-id",
+    "no-dependency-api-regeneration",
+    "no-backend-sdk-outside-backend-admin",
+    "no-hardcoded-credentials"
+  ]
+}

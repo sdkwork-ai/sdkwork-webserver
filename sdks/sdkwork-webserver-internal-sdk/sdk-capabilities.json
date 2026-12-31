@@ -1,0 +1,211 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.sdk.capabilities",
+  "templateVersion": "1",
+  "sourceFingerprint": "sha256:5452caf60db96168a4059c48ddd1d80f8197073f2aac36197bb9967f40124eae",
+  "generatedBy": "sdkwork-specs/tools/sync-sdk-docs.mjs",
+  "sdkFamily": "sdkwork-webserver-internal-sdk",
+  "sdkName": "sdkwork-webserver-internal-sdk",
+  "title": "SDKWork Webserver Internal API SDK",
+  "sdkOwner": "sdkwork-webserver",
+  "apiAuthority": "sdkwork-webserver-internal-api",
+  "apiPrefix": "/internal/v3/api",
+  "surface": "internal-api",
+  "protocol": "http-openapi",
+  "authModes": [
+    "ingress-token"
+  ],
+  "primaryClient": null,
+  "packageName": "@sdkwork/webserver-internal-sdk",
+  "languages": [
+    {
+      "language": "typescript",
+      "packageName": "@sdkwork/webserver-internal-sdk",
+      "transportPackageName": "sdkwork-webserver-internal-sdk-generated-typescript",
+      "workspace": "sdkwork-webserver-internal-sdk-typescript",
+      "generatedOutput": "sdkwork-webserver-internal-sdk-typescript/generated/server-openapi",
+      "generatedReadme": "sdkwork-webserver-internal-sdk-typescript/generated/server-openapi/README.md",
+      "install": "npm install @sdkwork/webserver-internal-sdk",
+      "status": "materialized",
+      "version": "1.0.0"
+    },
+    {
+      "language": "rust",
+      "packageName": "sdkwork-webserver-internal-sdk",
+      "transportPackageName": "sdkwork-webserver-internal-sdk-generated-typescript",
+      "workspace": "sdkwork-webserver-internal-sdk-rust",
+      "generatedOutput": "sdkwork-webserver-internal-sdk-rust/generated/server-openapi",
+      "generatedReadme": "sdkwork-webserver-internal-sdk-rust/generated/server-openapi/README.md",
+      "install": "cargo add sdkwork-webserver-internal-sdk",
+      "status": "materialized",
+      "version": "1.0.0"
+    }
+  ],
+  "resources": [
+    {
+      "name": "cluster.instances",
+      "tag": "cluster",
+      "operations": [
+        {
+          "operationId": "cluster.instances.register",
+          "callPath": "cluster.instances.register",
+          "action": "register",
+          "httpMethod": "POST",
+          "path": "/internal/v3/api/web/cluster/instances/register",
+          "auth": "ingress-token",
+          "summary": "Register a webserver process instance and its host machine"
+        },
+        {
+          "operationId": "cluster.instances.heartbeat",
+          "callPath": "cluster.instances.heartbeat",
+          "action": "heartbeat",
+          "httpMethod": "POST",
+          "path": "/internal/v3/api/web/cluster/instances/heartbeat",
+          "auth": "ingress-token",
+          "summary": "Record one webserver instance heartbeat"
+        },
+        {
+          "operationId": "cluster.instances.drainComplete",
+          "callPath": "cluster.instances.drainComplete",
+          "action": "drainComplete",
+          "httpMethod": "POST",
+          "path": "/internal/v3/api/web/cluster/instances/drain_complete",
+          "auth": "ingress-token",
+          "summary": "Acknowledge graceful-drain completion"
+        }
+      ]
+    },
+    {
+      "name": "cluster.peers",
+      "tag": "cluster",
+      "operations": [
+        {
+          "operationId": "cluster.peers.retrieve",
+          "callPath": "cluster.peers.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/internal/v3/api/web/cluster/peers",
+          "auth": "ingress-token",
+          "summary": "Retrieve the authenticated instance's cluster peer directory"
+        }
+      ]
+    },
+    {
+      "name": "cluster.sync",
+      "tag": "cluster",
+      "operations": [
+        {
+          "operationId": "cluster.sync.manifest",
+          "callPath": "cluster.sync.manifest",
+          "action": "manifest",
+          "httpMethod": "GET",
+          "path": "/internal/v3/api/web/cluster/sync/manifest",
+          "auth": "ingress-token",
+          "summary": "Retrieve one desired-state sync manifest for the calling instance"
+        },
+        {
+          "operationId": "cluster.sync.ack",
+          "callPath": "cluster.sync.ack",
+          "action": "ack",
+          "httpMethod": "POST",
+          "path": "/internal/v3/api/web/cluster/sync/ack",
+          "auth": "ingress-token",
+          "summary": "Record one node sync acknowledgment"
+        }
+      ]
+    },
+    {
+      "name": "runtime.runtimeAssignments",
+      "tag": "runtime",
+      "operations": [
+        {
+          "operationId": "runtimeAssignments.update",
+          "callPath": "runtime.runtimeAssignments.update",
+          "action": "update",
+          "httpMethod": "PUT",
+          "path": "/internal/v3/api/web/runtime_assignments/{nodeUuid}/{environment}",
+          "auth": "ingress-token",
+          "summary": "Publish the desired runtime-set for a Web Node"
+        }
+      ]
+    },
+    {
+      "name": "runtime.runtimeAssignments.current",
+      "tag": "runtime",
+      "operations": [
+        {
+          "operationId": "runtimeAssignments.current.retrieve",
+          "callPath": "runtime.runtimeAssignments.current.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/internal/v3/api/web/runtime_assignments/current",
+          "auth": "ingress-token",
+          "summary": "Retrieve the authenticated Web Node's current desired runtime-set"
+        }
+      ]
+    },
+    {
+      "name": "runtime.runtimeAssignments.observations",
+      "tag": "runtime",
+      "operations": [
+        {
+          "operationId": "runtimeAssignments.observations.create",
+          "callPath": "runtime.runtimeAssignments.observations.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/internal/v3/api/web/runtime_assignments/{snapshotUuid}/observations",
+          "auth": "ingress-token",
+          "summary": "Record a Web Node runtime-set observation"
+        }
+      ]
+    },
+    {
+      "name": "runtime.runtimeAssignments.observations.latest",
+      "tag": "runtime",
+      "operations": [
+        {
+          "operationId": "runtimeAssignments.observations.latest.retrieve",
+          "callPath": "runtime.runtimeAssignments.observations.latest.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/internal/v3/api/web/runtime_assignments/{snapshotUuid}/observations/latest",
+          "auth": "ingress-token",
+          "summary": "Retrieve the latest authenticated Web Node runtime-set observation"
+        }
+      ]
+    }
+  ],
+  "dependencies": [],
+  "docs": {
+    "readme": "README.md",
+    "agents": "AGENTS.md",
+    "capabilities": "sdk-capabilities.json",
+    "skill": "skills/webserver-internal-sdk-integration/SKILL.md",
+    "repoIndex": "sdks/README.md",
+    "generatedReadmes": [
+      "sdkwork-webserver-internal-sdk-typescript/generated/server-openapi/README.md",
+      "sdkwork-webserver-internal-sdk-rust/generated/server-openapi/README.md"
+    ]
+  },
+  "regenerate": {
+    "generate": "node sdks/sdkwork-webserver-internal-sdk/bin/generate-sdk.mjs",
+    "syncDocs": "node ../sdkwork-specs/tools/sync-sdk-docs.mjs --repo .",
+    "checkDocs": "node ../sdkwork-specs/tools/check-sdk-docs-standard.mjs --repo .",
+    "verify": [
+      "node --input-type=module -e \"import { readFileSync } from 'node:fs'; JSON.parse(readFileSync('specs/component.spec.json','utf8'));\"",
+      "node tools/materialize_web_phase1_contracts.mjs",
+      "node sdks/sdkwork-webserver-internal-sdk/bin/generate-sdk.mjs"
+    ]
+  },
+  "constraints": [
+    "no-raw-http-for-missing-methods",
+    "no-generated-output-edits",
+    "no-local-dto-forks",
+    "no-manual-auth-headers",
+    "no-tenant-selector-parameters",
+    "no-client-generated-trace-id",
+    "no-dependency-api-regeneration",
+    "no-backend-sdk-outside-backend-admin",
+    "no-hardcoded-credentials"
+  ]
+}
