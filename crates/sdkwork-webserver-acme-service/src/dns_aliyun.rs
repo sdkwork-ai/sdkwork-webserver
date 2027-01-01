@@ -9,12 +9,8 @@
 use std::fmt;
 
 use async_trait::async_trait;
-use base64::Engine as _;
-use hmac::digest::KeyInit;
-use hmac::{Hmac, Mac};
 use http::Method;
 use serde::Deserialize;
-use sha1::Sha1;
 
 use crate::dns::{
     absolute_record_name, normalize_dns_name, Dns01Presenter, Dns01RecordHandle,
@@ -24,43 +20,29 @@ use crate::dns::{
 use crate::dns_http::{json_request, DnsApiClient};
 use crate::{AcmeServiceError, AcmeServiceResult};
 
-pub const ALIYUN_DEFAULT_BASE_URL: &str = "https://alidns.aliyuncs.com";
+#[cfg(test)]
+use sdkwork_open_aliyun::dns::percent_encode as aliyun_percent_encode;
 
-/// The DNS product's RPC API version.
-const ALIYUN_API_VERSION: &str = "2015-01-09";
+#[cfg(test)]
+const ALIYUN_API_VERSION: &str = sdkwork_open_aliyun::dns::ALIDNS_API_VERSION;
+
+#[cfg(test)]
 const ALIYUN_SIGNATURE_METHOD: &str = "HMAC-SHA1";
-const ALIYUN_SIGNATURE_VERSION: &str = "1.0";
 
-/// TXT records for validation do not need a long TTL.
-const CHALLENGE_TTL_SECONDS: u32 = 600;
-
-/// Aliyun error code meaning the record id no longer exists.
-const ALIYUN_MISSING_RECORD_CODE: &str = "InvalidRecordId.NotFound";
-
-/// Rows one `DescribeDomainRecords` page may carry. Aliyun's documented page
-/// ceiling for this action is 100; a larger `PageSize` is clamped by the
-/// vendor, and clamping is invisible to a paginator that counts rows, so the
-/// page size the loop assumes must be the documented one.
-const ALIYUN_RECORD_PAGE_ROWS: usize = 100;
-
-/// Completeness bound of one zone's record inventory. A zone that reaches it
-/// has outgrown a single snapshot read; reporting a truncated inventory would
-/// make the resolution page agree with a zone that does not exist, so the read
-/// fails loudly instead.
-const ALIYUN_RECORD_INVENTORY_LIMIT: usize = 5_000;
-
-/// RFC 3986 unreserved set as Aliyun defines it for RPC signature input:
-/// `~` stays literal, and a space becomes `%20` rather than `+`.
-const ALIYUN_ENCODE_SET: &percent_encoding::AsciiSet = &percent_encoding::NON_ALPHANUMERIC
-    .remove(b'-')
-    .remove(b'_')
-    .remove(b'.')
-    .remove(b'~');
-
-/// Percent-encodes one component for the Aliyun signature input.
-pub(crate) fn aliyun_percent_encode(value: &str) -> String {
-    percent_encoding::utf8_percent_encode(value, ALIYUN_ENCODE_SET).to_string()
+#[cfg(test)]
+fn sign_hmac_sha1(access_key_secret: &str, message: &[u8]) -> AcmeServiceResult<String> {
+    Ok(sdkwork_open_aliyun::dns::sign_hmac_sha1(
+        access_key_secret,
+        message,
+    ))
 }
+use sdkwork_open_aliyun::dns::{
+    build_request_url, ACTION_ADD_DOMAIN_RECORD, ACTION_DELETE_DOMAIN_RECORD,
+    ACTION_DESCRIBE_DOMAIN_RECORDS, ACTION_SET_DOMAIN_RECORD_STATUS, ACTION_UPDATE_DOMAIN_RECORD,
+};
+use sdkwork_open_aliyun::AliyunCredentials;
+
+pub const ALIYUN_DEFAULT_BASE_URL: &str = sdkwork_open_aliyun::dns::ALIDNS_DEFAULT_BASE_URL;
 
 /// Aliyun-backed DNS-01 presenter.
 pub struct AliyunDns01Presenter {
@@ -124,64 +106,16 @@ impl AliyunDns01Presenter {
         action: &str,
         action_params: &[(&str, &str)],
     ) -> AcmeServiceResult<String> {
-        let mut params: Vec<(String, String)> = vec![
-            ("Format".to_string(), "JSON".to_string()),
-            ("Version".to_string(), ALIYUN_API_VERSION.to_string()),
-            ("AccessKeyId".to_string(), self.access_key_id.clone()),
-            (
-                "SignatureMethod".to_string(),
-                ALIYUN_SIGNATURE_METHOD.to_string(),
-            ),
-            ("Timestamp".to_string(), timestamp.to_string()),
-            (
-                "SignatureVersion".to_string(),
-                ALIYUN_SIGNATURE_VERSION.to_string(),
-            ),
-            ("SignatureNonce".to_string(), nonce.to_string()),
-            ("Action".to_string(), action.to_string()),
-        ];
-        for (key, value) in action_params {
-            params.push(((*key).to_string(), (*value).to_string()));
-        }
-        // Aliyun requires the canonical form to be built from parameters sorted
-        // by key, and signing must run against exactly that ordering.
-        params.sort_by(|left, right| left.0.cmp(&right.0));
-
-        let canonical = params
-            .iter()
-            .map(|(key, value)| {
-                format!(
-                    "{}={}",
-                    aliyun_percent_encode(key),
-                    aliyun_percent_encode(value)
-                )
-            })
-            .collect::<Vec<_>>()
-            .join("&");
-
-        let string_to_sign = format!(
-            "GET&{}&{}",
-            aliyun_percent_encode("/"),
-            aliyun_percent_encode(&canonical)
-        );
-        let signature = sign_hmac_sha1(&self.access_key_secret, string_to_sign.as_bytes())?;
-
-        let query = params
-            .into_iter()
-            .map(|(key, value)| {
-                format!(
-                    "{}={}",
-                    aliyun_percent_encode(&key),
-                    aliyun_percent_encode(&value)
-                )
-            })
-            .chain(std::iter::once(format!(
-                "Signature={}",
-                aliyun_percent_encode(&signature)
-            )))
-            .collect::<Vec<_>>()
-            .join("&");
-        Ok(format!("{}/?{query}", self.base_url))
+        let credentials =
+            AliyunCredentials::new(self.access_key_id.clone(), self.access_key_secret.clone());
+        Ok(build_request_url(
+            &self.base_url,
+            &credentials,
+            action,
+            action_params,
+            timestamp,
+            nonce,
+        ))
     }
 
     async fn call(
@@ -232,7 +166,7 @@ impl AliyunDns01Presenter {
     ) -> AcmeServiceResult<Option<String>> {
         let body = self
             .call(
-                "DescribeDomainRecords",
+                ACTION_DESCRIBE_DOMAIN_RECORDS,
                 &[
                     ("DomainName", zone_apex),
                     ("RRKeyWord", relative),
@@ -275,7 +209,7 @@ impl AliyunDns01Presenter {
         let page_size = ALIYUN_RECORD_PAGE_ROWS.to_string();
         let body = self
             .call(
-                "DescribeDomainRecords",
+                ACTION_DESCRIBE_DOMAIN_RECORDS,
                 &[
                     ("DomainName", zone_apex),
                     ("PageNumber", page.as_str()),
@@ -418,7 +352,7 @@ impl Dns01Presenter for AliyunDns01Presenter {
     async fn verify_account(&self, zone_apex: &str) -> AcmeServiceResult<DnsAccountVerification> {
         match self
             .call(
-                "DescribeDomainRecords",
+                ACTION_DESCRIBE_DOMAIN_RECORDS,
                 &[("DomainName", zone_apex), ("PageSize", "1")],
                 &aliyun_timestamp(),
                 &aliyun_signature_nonce(),
@@ -438,7 +372,7 @@ impl Dns01Presenter for AliyunDns01Presenter {
         let ttl = CHALLENGE_TTL_SECONDS.to_string();
         let body = match self
             .call(
-                "AddDomainRecord",
+                ACTION_ADD_DOMAIN_RECORD,
                 &[
                     ("DomainName", request.zone_apex.as_str()),
                     ("RR", relative.as_str()),
@@ -503,7 +437,7 @@ impl Dns01Presenter for AliyunDns01Presenter {
         };
         match self
             .call(
-                "DeleteDomainRecord",
+                ACTION_DELETE_DOMAIN_RECORD,
                 &[("RecordId", record_ref)],
                 &aliyun_timestamp(),
                 &aliyun_signature_nonce(),
@@ -537,7 +471,7 @@ impl Dns01Presenter for AliyunDns01Presenter {
     ) -> AcmeServiceResult<DnsZoneRecord> {
         let zone = normalize_dns_name(zone_apex, "zone apex")?;
         let record_id = self
-            .record_write_call("AddDomainRecord", &zone, None, change)
+            .record_write_call(ACTION_ADD_DOMAIN_RECORD, &zone, None, change)
             .await?;
         Ok(Self::change_to_record(&zone, change, &record_id))
     }
@@ -552,7 +486,7 @@ impl Dns01Presenter for AliyunDns01Presenter {
     ) -> AcmeServiceResult<DnsZoneRecord> {
         let zone = normalize_dns_name(zone_apex, "zone apex")?;
         let record_id = self
-            .record_write_call("UpdateDomainRecord", &zone, Some(record_ref), change)
+            .record_write_call(ACTION_UPDATE_DOMAIN_RECORD, &zone, Some(record_ref), change)
             .await?;
         Ok(Self::change_to_record(&zone, change, &record_id))
     }
@@ -563,7 +497,7 @@ impl Dns01Presenter for AliyunDns01Presenter {
         let _ = zone_apex;
         match self
             .call(
-                "DeleteDomainRecord",
+                ACTION_DELETE_DOMAIN_RECORD,
                 &[("RecordId", record_ref)],
                 &aliyun_timestamp(),
                 &aliyun_signature_nonce(),
@@ -586,7 +520,7 @@ impl Dns01Presenter for AliyunDns01Presenter {
     ) -> AcmeServiceResult<DnsZoneRecord> {
         let status = if enabled { "Enable" } else { "Disable" };
         self.call(
-            "SetDomainRecordStatus",
+            ACTION_SET_DOMAIN_RECORD_STATUS,
             &[("RecordId", record_ref), ("Status", status)],
             &aliyun_timestamp(),
             &aliyun_signature_nonce(),
@@ -642,14 +576,6 @@ const ALIYUN_AUTHORITY_CODES: [&str; 4] = [
 fn aliyun_refusal_is_authority(message: &str) -> bool {
     crate::dns_http::refusal_is_auth_status(message)
         || crate::dns_http::refusal_carries_code(message, &ALIYUN_AUTHORITY_CODES)
-}
-
-/// `base64(HMAC-SHA1(key = accessKeySecret + "&", message = stringToSign))`.
-pub(crate) fn sign_hmac_sha1(access_key_secret: &str, message: &[u8]) -> AcmeServiceResult<String> {
-    let mut mac = Hmac::<Sha1>::new_from_slice(format!("{access_key_secret}&").as_bytes())
-        .map_err(|error| AcmeServiceError::Internal(format!("initialize HMAC-SHA1: {error}")))?;
-    mac.update(message);
-    Ok(base64::engine::general_purpose::STANDARD.encode(mac.finalize().into_bytes()))
 }
 
 /// `YYYY-MM-DDThh:mm:ssZ` in UTC, the only timestamp shape Aliyun accepts.
@@ -803,7 +729,7 @@ mod tests {
         let params = &requests[0];
         assert_eq!(
             params.get("Action").map(String::as_str),
-            Some("AddDomainRecord")
+            Some(ACTION_ADD_DOMAIN_RECORD)
         );
         assert_eq!(
             params.get("DomainName").map(String::as_str),
@@ -912,13 +838,16 @@ mod tests {
             .expect_err("must fail")
             .to_string();
         assert!(message.contains("InvalidAccessKeyId.NotFound"), "{message}");
-        assert!(message.contains("DescribeDomainRecords"), "{message}");
+        assert!(
+            message.contains(ACTION_DESCRIBE_DOMAIN_RECORDS),
+            "{message}"
+        );
 
         // Read-only: a probe must not leave a record behind.
         let requests = state.requests.lock().expect("lock");
         assert_eq!(
             requests[0].get("Action").map(String::as_str),
-            Some("DescribeDomainRecords")
+            Some(ACTION_DESCRIBE_DOMAIN_RECORDS)
         );
         assert_eq!(
             requests[0].get("DomainName").map(String::as_str),
@@ -961,7 +890,7 @@ mod tests {
         let requests = state.requests.lock().expect("lock");
         assert_eq!(
             requests[0].get("Action").map(String::as_str),
-            Some("DeleteDomainRecord")
+            Some(ACTION_DELETE_DOMAIN_RECORD)
         );
     }
 
@@ -1003,7 +932,7 @@ mod tests {
         let url = presenter.signed_request(
             "2026-09-15T00:00:00Z",
             "nonce",
-            "AddDomainRecord",
+            ACTION_ADD_DOMAIN_RECORD,
             &[("DomainName", "example.com")],
         );
         assert!(url.is_ok());
@@ -1090,7 +1019,7 @@ mod record_inventory_tests {
         ) -> Json<Value> {
             assert_eq!(
                 params.get("Action").map(String::as_str),
-                Some("DescribeDomainRecords")
+                Some(ACTION_DESCRIBE_DOMAIN_RECORDS)
             );
             let page: usize = params
                 .get("PageNumber")
@@ -1195,7 +1124,7 @@ mod duplicate_publish_tests {
     async fn a_duplicate_publish_resolves_the_exact_existing_record() {
         async fn handler(Query(params): Query<HashMap<String, String>>) -> Response {
             match params.get("Action").map(String::as_str) {
-                Some("AddDomainRecord") => (
+                Some(ACTION_ADD_DOMAIN_RECORD) => (
                     http::StatusCode::BAD_REQUEST,
                     Json(json!({
                         "Code": "InvalidDomainRecord.Duplicate",
@@ -1203,7 +1132,7 @@ mod duplicate_publish_tests {
                     })),
                 )
                     .into_response(),
-                Some("DescribeDomainRecords") => Json(json!({
+                Some(ACTION_DESCRIBE_DOMAIN_RECORDS) => Json(json!({
                     "DomainRecords": { "Record": [
                         { "RecordId": "aliyun-rec-sub", "RR": "_acme-challenge.sub",
                           "Value": "digest-1" },
@@ -1306,7 +1235,7 @@ mod record_write_tests {
         let requests = captured.lock().expect("lock");
         assert_eq!(
             requests[0].get("Action").map(String::as_str),
-            Some("AddDomainRecord")
+            Some(ACTION_ADD_DOMAIN_RECORD)
         );
         assert_eq!(requests[0].get("RR").map(String::as_str), Some("@"));
         assert_eq!(requests[0].get("Type").map(String::as_str), Some("MX"));
@@ -1359,7 +1288,7 @@ mod record_write_tests {
         let requests = captured.lock().expect("lock");
         assert_eq!(
             requests[0].get("Action").map(String::as_str),
-            Some("SetDomainRecordStatus")
+            Some(ACTION_SET_DOMAIN_RECORD_STATUS)
         );
         assert_eq!(
             requests[0].get("Status").map(String::as_str),

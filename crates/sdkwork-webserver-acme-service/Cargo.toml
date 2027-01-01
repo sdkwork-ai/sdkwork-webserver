@@ -8,6 +8,7 @@ rust-version.workspace = true
 name = "sdkwork_webserver_acme_service"
 
 [dependencies]
+sdkwork-open-aliyun = { path = "../../../sdkwork-open-libs/crates/sdkwork-open-aliyun" }
 anyhow.workspace = true
 base64.workspace = true
 async-trait.workspace = true
