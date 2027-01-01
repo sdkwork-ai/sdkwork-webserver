@@ -44,6 +44,18 @@ use sdkwork_open_aliyun::AliyunCredentials;
 
 pub const ALIYUN_DEFAULT_BASE_URL: &str = sdkwork_open_aliyun::dns::ALIDNS_DEFAULT_BASE_URL;
 
+/// TXT records for validation do not need a long TTL.
+const CHALLENGE_TTL_SECONDS: u32 = 600;
+
+/// Aliyun error code meaning the record id no longer exists.
+const ALIYUN_MISSING_RECORD_CODE: &str = "InvalidRecordId.NotFound";
+
+/// Rows one `DescribeDomainRecords` page may carry.
+const ALIYUN_RECORD_PAGE_ROWS: usize = 100;
+
+/// Completeness bound of one zone's record inventory.
+const ALIYUN_RECORD_INVENTORY_LIMIT: usize = 5_000;
+
 /// Aliyun-backed DNS-01 presenter.
 pub struct AliyunDns01Presenter {
     client: DnsApiClient,
