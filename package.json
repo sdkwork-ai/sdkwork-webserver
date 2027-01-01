@@ -15,6 +15,7 @@
     "yaml": "^2.9.1"
   },
   "scripts": {
+    "prod": "node ../sdkwork-specs/tools/oem-browser-online-dev.mjs --root . --deployment-profile cloud --environment production",
     "dev": "pnpm dev:standalone",
     "dev:standalone": "pnpm exec sdkwork-app dev --deployment-profile standalone",
     "dev:server": "pnpm exec sdkwork-app dev --runtime-target server --deployment-profile standalone",
