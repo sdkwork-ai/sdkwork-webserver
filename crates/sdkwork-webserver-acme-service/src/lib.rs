@@ -64,8 +64,8 @@ pub use http_client::{
 pub use issue::{AcmeDns01Context, CertificateIssuer, ChallengePlan, IssuerDns01Context};
 pub use lets_encrypt::{AcmePreparedOrder, AcmePresentation};
 pub use model::IssuedCertificateMaterial;
-pub use revoke::CertificateRevocationReason;
 pub use sdkwork_open_acme::instant_acme::AccountCredentials;
+pub use sdkwork_open_acme::CertificateRevocationReason;
 
 /// Certificate identifier ceiling, shared by the engine and its callers.
 pub use issue::MAX_CERTIFICATE_IDENTIFIERS;

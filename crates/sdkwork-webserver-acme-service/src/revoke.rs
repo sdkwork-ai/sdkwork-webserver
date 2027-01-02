@@ -1,54 +1,10 @@
 // Certificate revocation against the ACME CA.
 
-use sdkwork_open_acme::instant_acme::{RevocationReason, RevocationRequest};
+use sdkwork_open_acme::instant_acme::RevocationRequest;
+use sdkwork_open_acme::revoke::CertificateRevocationReason;
 use x509_parser::pem::parse_x509_pem;
 
 use crate::{AcmeServiceError, AcmeServiceResult, CertificateIssuer};
-
-/// Revocation reasons accepted by the control plane (RFC 5280 §5.3.1).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CertificateRevocationReason {
-    KeyCompromise,
-    AffiliationChanged,
-    Superseded,
-    CessationOfOperation,
-    PrivilegeWithdrawn,
-}
-
-impl CertificateRevocationReason {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::KeyCompromise => "keyCompromise",
-            Self::AffiliationChanged => "affiliationChanged",
-            Self::Superseded => "superseded",
-            Self::CessationOfOperation => "cessationOfOperation",
-            Self::PrivilegeWithdrawn => "privilegeWithdrawn",
-        }
-    }
-
-    pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "keyCompromise" => Some(Self::KeyCompromise),
-            "affiliationChanged" => Some(Self::AffiliationChanged),
-            "superseded" => Some(Self::Superseded),
-            "cessationOfOperation" => Some(Self::CessationOfOperation),
-            "privilegeWithdrawn" => Some(Self::PrivilegeWithdrawn),
-            _ => None,
-        }
-    }
-}
-
-impl From<CertificateRevocationReason> for RevocationReason {
-    fn from(reason: CertificateRevocationReason) -> Self {
-        match reason {
-            CertificateRevocationReason::KeyCompromise => Self::KeyCompromise,
-            CertificateRevocationReason::AffiliationChanged => Self::AffiliationChanged,
-            CertificateRevocationReason::Superseded => Self::Superseded,
-            CertificateRevocationReason::CessationOfOperation => Self::CessationOfOperation,
-            CertificateRevocationReason::PrivilegeWithdrawn => Self::PrivilegeWithdrawn,
-        }
-    }
-}
 
 impl CertificateIssuer {
     /// Revokes the leaf certificate of `cert_pem` with the CA that issued it.

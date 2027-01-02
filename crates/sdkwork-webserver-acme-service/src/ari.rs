@@ -4,10 +4,8 @@
 // plane records it on the certificate aggregate so the due-renewal scheduler
 // prefers the CA window over the fixed `renew_before_days` fallback.
 
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
-use sdkwork_open_acme::instant_acme::{CertificateIdentifier, Error as InstantAcmeError};
-use x509_parser::extensions::ParsedExtension;
-use x509_parser::pem::parse_x509_pem;
+use sdkwork_open_acme::ari::{certificate_identifier_from_pem, CertificateIdentifierError};
+use sdkwork_open_acme::instant_acme::Error as InstantAcmeError;
 
 use crate::{AcmeServiceError, AcmeServiceResult, CertificateIssuer};
 
@@ -46,30 +44,12 @@ impl CertificateIssuer {
         &self,
         cert_pem: &str,
     ) -> AcmeServiceResult<Option<AriRenewalWindow>> {
-        let (_, pem) = parse_x509_pem(cert_pem.as_bytes()).map_err(|error| {
-            AcmeServiceError::Internal(format!("parse certificate for ARI lookup: {error}"))
-        })?;
-        if pem.label != "CERTIFICATE" {
-            return Err(AcmeServiceError::validation(
-                "certificate for ARI lookup must be a PEM certificate",
-            ));
-        }
-        let cert = pem.parse_x509().map_err(|error| {
-            AcmeServiceError::Internal(format!("parse leaf certificate: {error}"))
-        })?;
-        let authority_key_identifier = cert
-            .extensions()
-            .iter()
-            .find_map(|extension| match extension.parsed_extension() {
-                ParsedExtension::AuthorityKeyIdentifier(identifier) => {
-                    identifier.key_identifier.clone()
-                }
-                _ => None,
-            })
-            .ok_or_else(|| {
-                AcmeServiceError::Internal(
-                    "certificate has no authority key identifier extension".to_string(),
-                )
+        let certificate_id =
+            certificate_identifier_from_pem(cert_pem).map_err(|error| match error {
+                CertificateIdentifierError::NotCertificate => AcmeServiceError::validation(
+                    "certificate for ARI lookup must be a PEM certificate",
+                ),
+                other => AcmeServiceError::Internal(other.to_string()),
             })?;
         let credentials = self
             .account_store
@@ -88,12 +68,6 @@ impl CertificateIssuer {
         .map_err(|error| {
             AcmeServiceError::provider(format!("restore ACME account for ARI lookup: {error}"))
         })?;
-        let certificate_id = CertificateIdentifier {
-            authority_key_identifier: std::borrow::Cow::Owned(
-                URL_SAFE_NO_PAD.encode(authority_key_identifier.0),
-            ),
-            serial: std::borrow::Cow::Owned(URL_SAFE_NO_PAD.encode(cert.raw_serial())),
-        };
         let (renewal_info, _) = match account.renewal_info(&certificate_id).await {
             Ok(renewal_info) => renewal_info,
             Err(InstantAcmeError::Unsupported(_)) => return Ok(None),
@@ -113,7 +87,10 @@ impl CertificateIssuer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
     use rcgen::{CertificateParams, DistinguishedName, DnType, KeyPair};
+    use x509_parser::extensions::ParsedExtension;
+    use x509_parser::pem::parse_x509_pem;
 
     fn sample_certificate_pem() -> String {
         let mut params =
@@ -130,6 +107,7 @@ mod tests {
     #[test]
     fn ari_identifier_derivation_matches_certificate_evidence() {
         let cert_pem = sample_certificate_pem();
+        let identifier = certificate_identifier_from_pem(&cert_pem).expect("derive identifier");
         let (_, pem) = parse_x509_pem(cert_pem.as_bytes()).expect("parse PEM");
         let cert = pem.parse_x509().expect("parse certificate");
         let authority_key_identifier = cert
@@ -145,9 +123,15 @@ mod tests {
         assert!(!authority_key_identifier.0.is_empty());
         let serial = cert.raw_serial();
         assert!(!serial.is_empty());
-        // The encoded identifiers are bounded and URL-safe (no padding).
-        let encoded = URL_SAFE_NO_PAD.encode(authority_key_identifier.0);
-        assert!(encoded.len() <= 128);
-        assert!(!encoded.contains('='));
+        let expected_aki = URL_SAFE_NO_PAD.encode(authority_key_identifier.0);
+        let expected_serial = URL_SAFE_NO_PAD.encode(serial);
+        assert_eq!(
+            identifier.authority_key_identifier.as_ref(),
+            expected_aki.as_str()
+        );
+        assert_eq!(identifier.serial.as_ref(), expected_serial.as_str());
+        assert!(identifier.authority_key_identifier.len() <= 128);
+        assert!(!identifier.authority_key_identifier.contains('='));
+        assert!(!identifier.serial.contains('='));
     }
 }
