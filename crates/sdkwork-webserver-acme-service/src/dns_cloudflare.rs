@@ -7,7 +7,12 @@
 
 use async_trait::async_trait;
 use http::Method;
-use serde::Deserialize;
+use sdkwork_open_cloudflare::dns::{
+    ApiError, BaseResponse, CHALLENGE_TTL_SECONDS, CLOUDFLARE_RECORD_INVENTORY_LIMIT,
+    RecordInventoryResponse, RecordListResponse, RecordResponse, RecordWriteResponse,
+    ZoneListResponse, find_txt_record_url, record_inventory_url, record_url,
+    record_write_payload, zone_lookup_url,
+};
 
 use crate::dns::{
     Dns01Presenter, Dns01RecordHandle, Dns01RecordRequest, DnsAccountVerification, DnsProviderKind,
@@ -16,26 +21,7 @@ use crate::dns::{
 use crate::dns_http::{json_request, DnsApiClient};
 use crate::{AcmeServiceError, AcmeServiceResult};
 
-pub const CLOUDFLARE_DEFAULT_BASE_URL: &str = "https://api.cloudflare.com/client/v4";
-
-/// TXT records for validation do not need a long TTL, and a short one keeps a
-/// withdrawn challenge from lingering in resolver caches.
-const CHALLENGE_TTL_SECONDS: u32 = 120;
-
-const MAX_ZONE_LIST_ENTRIES: usize = 50;
-// The zone list is always queried with Cloudflare's `name=` filter, which is an
-// exact match, so the per-page cap cannot hide the zone the call is looking for
-// — no matter how many zones the token can see.
-
-/// Rows one `dns_records` page may carry. Cloudflare's documented `per_page`
-/// ceiling for the record list is 100, and its `result_info` answers the page
-/// count, so the inventory loop can walk to the last page without guessing.
-const CLOUDFLARE_RECORD_PAGE_ROWS: usize = 100;
-
-/// Completeness bound of one zone's record inventory: the same fail-loud rule
-/// the other inventory reads apply, because a silently truncated snapshot
-/// would make the resolution page agree with a zone that does not exist.
-const CLOUDFLARE_RECORD_INVENTORY_LIMIT: usize = 5_000;
+pub use sdkwork_open_cloudflare::dns::CLOUDFLARE_DEFAULT_BASE_URL;
 
 /// Cloudflare-backed DNS-01 presenter.
 pub struct CloudflareDns01Presenter {
@@ -107,11 +93,7 @@ impl CloudflareDns01Presenter {
     /// reuses a stored zone id never contacts Cloudflare, so it can neither
     /// detect a revoked token nor report what the token cannot see.
     async fn lookup_zone_id(&self, zone_apex: &str) -> AcmeServiceResult<String> {
-        let url = format!(
-            "{}/zones?name={}&per_page={MAX_ZONE_LIST_ENTRIES}",
-            self.base_url,
-            crate::dns_http::encode_form_component(zone_apex)
-        );
+        let url = zone_lookup_url(&self.base_url, zone_apex);
         let request = self.authorized_request(Method::GET, &url, None)?;
         let response = self.client.send(request).await?;
         response.ensure_success(DnsProviderKind::Cloudflare)?;
@@ -168,11 +150,11 @@ impl CloudflareDns01Presenter {
         zone_id: &str,
         request: &Dns01RecordRequest,
     ) -> AcmeServiceResult<Option<String>> {
-        let url = format!(
-            "{}/zones/{zone_id}/dns_records?type=TXT&name={}&content={}&per_page=5",
-            self.base_url,
-            crate::dns_http::encode_form_component(&request.record_name),
-            crate::dns_http::encode_form_component(&request.record_value),
+        let url = find_txt_record_url(
+            &self.base_url,
+            zone_id,
+            &request.record_name,
+            &request.record_value,
         );
         let http_request = self.authorized_request(Method::GET, &url, None)?;
         let response = self.client.send(http_request).await?;
@@ -213,10 +195,7 @@ impl CloudflareDns01Presenter {
         let mut records = Vec::new();
         let mut page = 1_u32;
         loop {
-            let url = format!(
-                "{}/zones/{zone_id}/dns_records?per_page={CLOUDFLARE_RECORD_PAGE_ROWS}&page={page}",
-                self.base_url
-            );
+            let url = record_inventory_url(&self.base_url, &zone_id, page);
             let http_request = self.authorized_request(Method::GET, &url, None)?;
             let response = self.client.send(http_request).await?;
             response.ensure_success(DnsProviderKind::Cloudflare)?;
@@ -264,21 +243,6 @@ impl CloudflareDns01Presenter {
         }
     }
 
-    /// The JSON body one `dns_records` write carries: Cloudflare's own field
-    /// names, with `ttl: 1` meaning auto when the change names no TTL.
-    fn write_payload(change: &DnsRecordChange) -> serde_json::Value {
-        let mut payload = serde_json::json!({
-            "type": change.record_type,
-            "name": change.relative_owner,
-            "content": change.record_value,
-            "ttl": change.ttl_seconds.unwrap_or(1),
-        });
-        if let Some(priority) = change.priority {
-            payload["priority"] = serde_json::json!(priority);
-        }
-        payload
-    }
-
     /// One full-record write (create or replace), answered with the row as
     /// Cloudflare holds it — absolute owner included.
     async fn record_write(
@@ -288,14 +252,15 @@ impl CloudflareDns01Presenter {
         record_ref: Option<&str>,
         change: &DnsRecordChange,
     ) -> AcmeServiceResult<DnsZoneRecord> {
-        let url = match record_ref {
-            Some(record_ref) => {
-                format!("{}/zones/{zone_id}/dns_records/{record_ref}", self.base_url)
-            }
-            None => format!("{}/zones/{zone_id}/dns_records", self.base_url),
-        };
-        let http_request =
-            self.authorized_request(method, &url, Some(Self::write_payload(change)))?;
+        let url = record_url(&self.base_url, zone_id, record_ref);
+        let payload = record_write_payload(
+            &change.record_type,
+            &change.relative_owner,
+            &change.record_value,
+            change.ttl_seconds,
+            change.priority,
+        );
+        let http_request = self.authorized_request(method, &url, Some(payload))?;
         let response = self.client.send(http_request).await?;
         response.ensure_success(DnsProviderKind::Cloudflare)?;
         let body: RecordWriteResponse = response.json(DnsProviderKind::Cloudflare)?;
@@ -370,14 +335,16 @@ impl Dns01Presenter for CloudflareDns01Presenter {
 
     async fn publish(&self, request: &Dns01RecordRequest) -> AcmeServiceResult<Dns01RecordHandle> {
         let zone_id = self.resolve_zone_id(&request.zone_apex).await?;
-        let url = format!("{}/zones/{zone_id}/dns_records", self.base_url);
-        let payload = serde_json::json!({
-            "type": "TXT",
-            "name": request.record_name,
-            "content": request.record_value,
-            "ttl": CHALLENGE_TTL_SECONDS,
-            "comment": format!("{ACME_CHALLENGE_LABEL} validation (managed by sdkwork)"),
-        });
+        let url = record_url(&self.base_url, &zone_id, None);
+        let mut payload = record_write_payload(
+            "TXT",
+            &request.record_name,
+            &request.record_value,
+            Some(CHALLENGE_TTL_SECONDS),
+            None,
+        );
+        payload["comment"] =
+            serde_json::json!(format!("{ACME_CHALLENGE_LABEL} validation (managed by sdkwork)"));
         let http_request = self.authorized_request(Method::POST, &url, Some(payload))?;
         let response = self.client.send(http_request).await?;
         match self.created_record_ref(response).await {
@@ -409,7 +376,7 @@ impl Dns01Presenter for CloudflareDns01Presenter {
             return Ok(());
         };
         let zone_id = self.resolve_zone_id(&handle.zone_apex).await?;
-        let url = format!("{}/zones/{zone_id}/dns_records/{record_ref}", self.base_url);
+        let url = record_url(&self.base_url, &zone_id, Some(record_ref));
         let http_request = self.authorized_request(Method::DELETE, &url, None)?;
         let response = self.client.send(http_request).await?;
         // A record that is already gone is the desired end state.
@@ -462,7 +429,7 @@ impl Dns01Presenter for CloudflareDns01Presenter {
     /// gone (`404`, code `81044`) is the end state the caller asked for.
     async fn delete_record(&self, zone_apex: &str, record_ref: &str) -> AcmeServiceResult<()> {
         let zone_id = self.resolve_zone_id(zone_apex).await?;
-        let url = format!("{}/zones/{zone_id}/dns_records/{record_ref}", self.base_url);
+        let url = record_url(&self.base_url, &zone_id, Some(record_ref));
         let http_request = self.authorized_request(Method::DELETE, &url, None)?;
         let response = self.client.send(http_request).await?;
         if response.status == http::StatusCode::NOT_FOUND {
@@ -512,132 +479,6 @@ fn cloudflare_refusal_is_authority(message: &str) -> bool {
         || message.contains("cannot see the selected zone")
 }
 
-#[derive(Debug, Deserialize)]
-struct ZoneListResponse {
-    success: bool,
-    #[serde(default)]
-    result: Vec<ZoneEntry>,
-    #[serde(default)]
-    errors: Vec<ApiError>,
-}
-
-#[derive(Debug, Deserialize)]
-struct ZoneEntry {
-    id: String,
-    name: String,
-}
-
-#[derive(Debug, Deserialize)]
-struct RecordResponse {
-    success: bool,
-    #[serde(default)]
-    result: Option<RecordEntry>,
-    #[serde(default)]
-    errors: Vec<ApiError>,
-}
-
-/// One full-record write (create/replace), answered with the row as
-/// Cloudflare now holds it. Every field is optional so a vendor shape change
-/// skips the row instead of failing the whole write answer.
-#[derive(Debug, Deserialize)]
-struct RecordWriteResponse {
-    success: bool,
-    #[serde(default)]
-    result: Option<RecordWriteEntry>,
-    #[serde(default)]
-    errors: Vec<ApiError>,
-}
-
-impl FirstErrorMessage for RecordWriteResponse {
-    fn errors(&self) -> &[ApiError] {
-        &self.errors
-    }
-}
-
-#[derive(Debug, Deserialize)]
-struct RecordWriteEntry {
-    #[serde(default)]
-    id: String,
-    #[serde(default)]
-    name: Option<String>,
-    #[serde(rename = "type", default)]
-    record_type: Option<String>,
-    #[serde(default)]
-    content: Option<String>,
-    #[serde(default)]
-    ttl: Option<i64>,
-    #[serde(default)]
-    priority: Option<i64>,
-}
-
-/// One row of the duplicate-record lookup.
-#[derive(Debug, Deserialize)]
-struct RecordEntry {
-    id: String,
-}
-
-/// One page of the duplicate-record lookup.
-#[derive(Debug, Deserialize)]
-struct RecordListResponse {
-    success: bool,
-    #[serde(default)]
-    result: Vec<RecordEntry>,
-    #[serde(default)]
-    errors: Vec<ApiError>,
-}
-
-/// One full `dns_records` page of the inventory read. Cloudflare answers the
-/// owner (`name`), type, content, TTL and — for the record types that carry
-/// one — the priority; every field is optional so a vendor shape change skips
-/// the row instead of failing the whole snapshot.
-#[derive(Debug, Default, Deserialize)]
-struct RecordInventoryEntry {
-    #[serde(default)]
-    id: String,
-    #[serde(default)]
-    name: Option<String>,
-    #[serde(rename = "type", default)]
-    record_type: Option<String>,
-    #[serde(default)]
-    content: Option<String>,
-    #[serde(default)]
-    ttl: Option<i64>,
-    #[serde(default)]
-    priority: Option<i64>,
-}
-
-#[derive(Debug, Deserialize)]
-struct RecordInventoryResponse {
-    success: bool,
-    #[serde(default)]
-    result: Vec<RecordInventoryEntry>,
-    #[serde(default)]
-    result_info: Option<ResultInfo>,
-    #[serde(default)]
-    errors: Vec<ApiError>,
-}
-
-#[derive(Debug, Deserialize)]
-struct ResultInfo {
-    #[serde(default)]
-    total_pages: Option<u32>,
-}
-
-#[derive(Debug, Deserialize)]
-struct BaseResponse {
-    success: bool,
-    #[serde(default)]
-    errors: Vec<ApiError>,
-}
-
-#[derive(Debug, Deserialize)]
-struct ApiError {
-    #[serde(default)]
-    code: i64,
-    #[serde(default)]
-    message: String,
-}
-
 trait FirstErrorMessage {
     fn errors(&self) -> &[ApiError];
     fn first_error_message(&self) -> String {
@@ -645,6 +486,12 @@ trait FirstErrorMessage {
             .first()
             .map(|error| format!("{} ({})", error.message, error.code))
             .unwrap_or_else(|| "no error detail returned".to_string())
+    }
+}
+
+impl FirstErrorMessage for RecordWriteResponse {
+    fn errors(&self) -> &[ApiError] {
+        &self.errors
     }
 }
 
