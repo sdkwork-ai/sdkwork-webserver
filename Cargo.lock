@@ -6095,6 +6095,7 @@ dependencies = [
 name = "sdkwork-open-acme"
 version = "0.4.0"
 dependencies = [
+ "instant-acme",
  "url",
 ]
 
@@ -7163,7 +7164,6 @@ dependencies = [
  "hyper",
  "hyper-rustls",
  "hyper-util",
- "instant-acme",
  "percent-encoding",
  "rand 0.10.3",
  "rcgen",
