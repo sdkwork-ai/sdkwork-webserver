@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "standard": "OPEN_LIBS_SPEC.md",
+  "repository": "sdkwork-webserver",
+  "exceptions": [
+    {
+      "path": "scripts/webserver-deb.mjs",
+      "capability": "packaging.acme-directory-defaults",
+      "providers": [
+        "letsencrypt"
+      ],
+      "reason": "The Ubuntu installer builder writes the default ACME directory URL into generated server configuration; ACME protocol and issuance run in sdkwork-open-acme.",
+      "owner": "sdkwork-webserver maintainers",
+      "expires": "2027-06-30",
+      "replacement": "Generate packaging defaults from open-acme CA profile metadata or require operator configuration."
+    },
+    {
+      "path": "scripts/webserver-rpm.mjs",
+      "capability": "packaging.acme-directory-defaults",
+      "providers": [
+        "letsencrypt"
+      ],
+      "reason": "The RHEL-family installer builder writes the default ACME directory URL into generated server configuration; ACME protocol and issuance run in sdkwork-open-acme.",
+      "owner": "sdkwork-webserver maintainers",
+      "expires": "2027-06-30",
+      "replacement": "Generate packaging defaults from open-acme CA profile metadata or require operator configuration."
+    }
+  ]
+}

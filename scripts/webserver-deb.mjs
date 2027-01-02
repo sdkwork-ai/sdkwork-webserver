@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// open-libs-exception: packaging.acme-directory-defaults
 
 // SDKWork Web Server Ubuntu (.deb) installer builder.
 //
