@@ -1199,17 +1199,19 @@ mod record_write_tests {
     use axum::{Json, Router};
     use serde_json::{json, Value};
 
+    type CapturedQueries = Arc<Mutex<Vec<HashMap<String, String>>>>;
+
     #[tokio::test]
     async fn create_sends_the_relative_owner_ttl_line_and_priority() {
         async fn handler(
-            State(state): State<Arc<Mutex<Vec<HashMap<String, String>>>>>,
+            State(state): State<CapturedQueries>,
             Query(params): Query<HashMap<String, String>>,
         ) -> Json<Value> {
             state.lock().expect("lock").push(params);
             Json(json!({ "RecordId": "aliyun-new-1" }))
         }
 
-        let captured: Arc<Mutex<Vec<HashMap<String, String>>>> = Arc::new(Mutex::new(Vec::new()));
+        let captured: CapturedQueries = Arc::new(Mutex::new(Vec::new()));
         let app = Router::new()
             .route("/", get(handler))
             .with_state(captured.clone());
@@ -1263,14 +1265,14 @@ mod record_write_tests {
     #[tokio::test]
     async fn status_flip_sends_enable_and_disable() {
         async fn handler(
-            State(state): State<Arc<Mutex<Vec<HashMap<String, String>>>>>,
+            State(state): State<CapturedQueries>,
             Query(params): Query<HashMap<String, String>>,
         ) -> Json<Value> {
             state.lock().expect("lock").push(params);
             Json(json!({ "RecordId": "rec-1" }))
         }
 
-        let captured: Arc<Mutex<Vec<HashMap<String, String>>>> = Arc::new(Mutex::new(Vec::new()));
+        let captured: CapturedQueries = Arc::new(Mutex::new(Vec::new()));
         let app = Router::new()
             .route("/", get(handler))
             .with_state(captured.clone());

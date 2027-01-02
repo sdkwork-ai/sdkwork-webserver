@@ -1028,11 +1028,13 @@ mod record_write_tests {
     use axum::{Json, Router};
     use serde_json::{json, Value};
 
+    type CapturedRequests = Arc<Mutex<Vec<(String, String, Value)>>>;
+
     #[tokio::test]
     async fn create_posts_the_owner_type_value_and_ttl1_and_delete_tolerates_404() {
-        let captured: Arc<Mutex<Vec<(String, String, Value)>>> = Arc::new(Mutex::new(Vec::new()));
+        let captured: CapturedRequests = Arc::new(Mutex::new(Vec::new()));
         async fn create_record(
-            State(state): State<Arc<Mutex<Vec<(String, String, Value)>>>>,
+            State(state): State<CapturedRequests>,
             Json(body): Json<Value>,
         ) -> Response {
             state
@@ -1047,7 +1049,7 @@ mod record_write_tests {
             .into_response()
         }
         async fn delete_record(
-            State(state): State<Arc<Mutex<Vec<(String, String, Value)>>>>,
+            State(state): State<CapturedRequests>,
             RawQuery(raw): RawQuery,
         ) -> Response {
             let _ = raw;

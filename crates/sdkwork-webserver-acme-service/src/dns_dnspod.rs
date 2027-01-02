@@ -807,12 +807,14 @@ mod record_inventory_tests {
     use axum::{Form, Json, Router};
     use serde_json::{json, Value};
 
+    type CapturedCalls = Arc<Mutex<Vec<(String, Vec<(String, String)>)>>>;
+
     /// Answers one page of mixed rows and verifies the inventory carries the
     /// provider's own spellings with the owner rebuilt against the zone.
     #[tokio::test]
     async fn the_inventory_carries_every_record_type_with_absolute_owners() {
         async fn record_list(
-            State(state): State<Arc<Mutex<Vec<(String, Vec<(String, String)>)>>>>,
+            State(state): State<CapturedCalls>,
             Form(fields): Form<Vec<(String, String)>>,
         ) -> Json<Value> {
             state
@@ -833,8 +835,7 @@ mod record_inventory_tests {
             }))
         }
 
-        let captured: Arc<Mutex<Vec<(String, Vec<(String, String)>)>>> =
-            Arc::new(Mutex::new(Vec::new()));
+        let captured: CapturedCalls = Arc::new(Mutex::new(Vec::new()));
         let app = Router::new()
             .route("/Record.List", post(record_list))
             .with_state(captured.clone());
@@ -949,10 +950,12 @@ mod record_write_tests {
     use axum::{Form, Json, Router};
     use serde_json::{json, Value};
 
+    type CapturedCalls = Arc<Mutex<Vec<(String, Vec<(String, String)>)>>>;
+
     #[tokio::test]
     async fn create_sends_sub_domain_line_and_mx_and_status_flips() {
         async fn record_create(
-            State(state): State<Arc<Mutex<Vec<(String, Vec<(String, String)>)>>>>,
+            State(state): State<CapturedCalls>,
             Form(fields): Form<Vec<(String, String)>>,
         ) -> Json<Value> {
             state
@@ -966,7 +969,7 @@ mod record_write_tests {
         }
 
         async fn record_status(
-            State(state): State<Arc<Mutex<Vec<(String, Vec<(String, String)>)>>>>,
+            State(state): State<CapturedCalls>,
             Form(fields): Form<Vec<(String, String)>>,
         ) -> Json<Value> {
             state
@@ -978,8 +981,7 @@ mod record_write_tests {
             }))
         }
 
-        let captured: Arc<Mutex<Vec<(String, Vec<(String, String)>)>>> =
-            Arc::new(Mutex::new(Vec::new()));
+        let captured: CapturedCalls = Arc::new(Mutex::new(Vec::new()));
         let app = Router::new()
             .route("/Record.Create", post(record_create))
             .route("/Record.Status", post(record_status))
