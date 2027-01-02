@@ -4113,7 +4113,7 @@ dependencies = [
  "pem 4.0.0",
  "rustls-pki-types",
  "time",
- "x509-parser",
+ "x509-parser 0.18.1",
  "yasna",
 ]
 
@@ -4888,7 +4888,7 @@ dependencies = [
  "webpki-roots 1.0.10",
  "windows-sys 0.61.2",
  "woothee",
- "x509-parser",
+ "x509-parser 0.18.1",
  "zeroize",
 ]
 
@@ -5077,7 +5077,7 @@ dependencies = [
  "rcgen",
  "sha2 0.10.9",
  "thiserror 2.0.21",
- "x509-parser",
+ "x509-parser 0.18.1",
  "zeroize",
 ]
 
@@ -5422,11 +5422,7 @@ dependencies = [
 name = "sdkwork-drive-storage-contract"
 version = "0.1.0"
 dependencies = [
- "anyhow",
- "async-trait",
- "sdkwork-drive-config",
- "serde",
- "tokio",
+ "sdkwork-open-storage-contract",
 ]
 
 [[package]]
@@ -5445,20 +5441,7 @@ dependencies = [
 name = "sdkwork-drive-storage-s3"
 version = "0.1.0"
 dependencies = [
- "async-trait",
- "aws-config",
- "aws-credential-types",
- "aws-sdk-s3",
- "aws-smithy-http-client",
- "aws-smithy-runtime-api",
- "aws-smithy-types",
- "aws-smithy-xml",
- "aws-types",
- "futures-util",
- "md-5 0.11.0",
- "sdkwork-drive-storage-contract",
- "sdkwork-open-storage",
- "tokio",
+ "sdkwork-open-storage-s3",
 ]
 
 [[package]]
@@ -5513,6 +5496,7 @@ dependencies = [
  "rand_core 0.6.4",
  "rsa",
  "sdkwork-database-id",
+ "sdkwork-database-lifecycle",
  "sdkwork-iam-context-service",
  "sdkwork-iam-module-registry",
  "sdkwork-utils-rust",
@@ -5680,6 +5664,7 @@ dependencies = [
  "sdkwork-deploy-runtime-compiler",
  "sdkwork-deploy-web-port",
  "sdkwork-intelligence-deploy-service",
+ "sdkwork-open-acme",
  "sdkwork-utils-rust",
  "serde_json",
  "sqlx",
@@ -6086,6 +6071,7 @@ dependencies = [
  "sdkwork-open-mailgun",
  "sdkwork-open-messaging",
  "sdkwork-open-meta",
+ "sdkwork-open-model",
  "sdkwork-open-payment",
  "sdkwork-open-paypal",
  "sdkwork-open-postmark",
@@ -6340,6 +6326,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "sdkwork-open-model"
+version = "0.4.0"
+
+[[package]]
 name = "sdkwork-open-payment"
 version = "0.4.0"
 dependencies = [
@@ -6423,6 +6413,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "sdkwork-open-storage-contract"
+version = "0.4.0"
+dependencies = [
+ "async-trait",
+ "serde",
+ "tokio",
+]
+
+[[package]]
+name = "sdkwork-open-storage-s3"
+version = "0.4.0"
+dependencies = [
+ "async-trait",
+ "aws-config",
+ "aws-credential-types",
+ "aws-sdk-s3",
+ "aws-smithy-http-client",
+ "aws-smithy-runtime-api",
+ "aws-smithy-types",
+ "aws-smithy-xml",
+ "aws-types",
+ "futures-util",
+ "md-5 0.11.0",
+ "sdkwork-open-storage",
+ "sdkwork-open-storage-contract",
+ "tokio",
+]
+
+[[package]]
 name = "sdkwork-open-stripe"
 version = "0.4.0"
 dependencies = [
@@ -6462,12 +6481,15 @@ version = "0.4.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
+ "chrono",
  "hex",
  "hmac 0.12.1",
  "sdkwork-open-core",
  "sdkwork-open-rtc",
+ "serde",
  "serde_json",
  "sha2 0.10.9",
+ "url",
 ]
 
 [[package]]
@@ -7163,7 +7185,7 @@ dependencies = [
  "tokio",
  "tracing",
  "url",
- "x509-parser",
+ "x509-parser 0.18.1",
 ]
 
 [[package]]
@@ -7633,6 +7655,7 @@ dependencies = [
  "sha2 0.10.9",
  "thiserror 2.0.21",
  "url",
+ "x509-parser 0.17.0",
 ]
 
 [[package]]
@@ -9427,6 +9450,23 @@ name = "writeable"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
+
+[[package]]
+name = "x509-parser"
+version = "0.17.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4569f339c0c402346d4a75a9e39cf8dad310e287eef1ff56d4c68e5067f53460"
+dependencies = [
+ "asn1-rs",
+ "data-encoding",
+ "der-parser",
+ "lazy_static",
+ "nom 7.1.3",
+ "oid-registry",
+ "rusticata-macros",
+ "thiserror 2.0.21",
+ "time",
+]
 
 [[package]]
 name = "x509-parser"
