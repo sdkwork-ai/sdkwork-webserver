@@ -10,7 +10,6 @@ use std::fmt;
 
 use async_trait::async_trait;
 use http::Method;
-use serde::Deserialize;
 
 use crate::dns::{
     absolute_record_name, normalize_dns_name, Dns01Presenter, Dns01RecordHandle,
@@ -37,8 +36,9 @@ fn sign_hmac_sha1(access_key_secret: &str, message: &[u8]) -> AcmeServiceResult<
     ))
 }
 use sdkwork_open_aliyun::dns::{
-    build_request_url, ACTION_ADD_DOMAIN_RECORD, ACTION_DELETE_DOMAIN_RECORD,
-    ACTION_DESCRIBE_DOMAIN_RECORDS, ACTION_SET_DOMAIN_RECORD_STATUS, ACTION_UPDATE_DOMAIN_RECORD,
+    build_request_url, AliyunDnsErrorEnvelope, AliyunDnsRecordsPage, AliyunDnsResponse,
+    ACTION_ADD_DOMAIN_RECORD, ACTION_DELETE_DOMAIN_RECORD, ACTION_DESCRIBE_DOMAIN_RECORDS,
+    ACTION_SET_DOMAIN_RECORD_STATUS, ACTION_UPDATE_DOMAIN_RECORD,
 };
 use sdkwork_open_aliyun::AliyunCredentials;
 
@@ -136,7 +136,7 @@ impl AliyunDns01Presenter {
         action_params: &[(&str, &str)],
         timestamp: &str,
         nonce: &str,
-    ) -> AcmeServiceResult<AliyunResponse> {
+    ) -> AcmeServiceResult<AliyunDnsResponse> {
         let url = self.signed_request(timestamp, nonce, action, action_params)?;
         let request = json_request(DnsProviderKind::AliyunDns, Method::GET, &url, None)?;
         let response = self.client.send(request).await?;
@@ -147,7 +147,8 @@ impl AliyunDns01Presenter {
             // `Code`/`Message` pair would otherwise replace a real diagnostic
             // with `Aliyun rejected X: ()`, which reads like the provider said
             // nothing and hides the HTTP status that did explain it.
-            if let Ok(failure) = response.json::<AliyunErrorEnvelope>(DnsProviderKind::AliyunDns) {
+            if let Ok(failure) = response.json::<AliyunDnsErrorEnvelope>(DnsProviderKind::AliyunDns)
+            {
                 if !failure.code.trim().is_empty() || !failure.message.trim().is_empty() {
                     return Err(AcmeServiceError::provider(format!(
                         "Aliyun rejected {action}: {} ({})",
@@ -158,7 +159,7 @@ impl AliyunDns01Presenter {
             }
             response.ensure_success(DnsProviderKind::AliyunDns)?;
         }
-        let body: AliyunResponse = response.json(DnsProviderKind::AliyunDns)?;
+        let body: AliyunDnsResponse = response.json(DnsProviderKind::AliyunDns)?;
         Ok(body)
     }
 
@@ -216,7 +217,7 @@ impl AliyunDns01Presenter {
         &self,
         zone_apex: &str,
         page_number: usize,
-    ) -> AcmeServiceResult<AliyunRecordsPage> {
+    ) -> AcmeServiceResult<AliyunDnsRecordsPage> {
         let page = page_number.to_string();
         let page_size = ALIYUN_RECORD_PAGE_ROWS.to_string();
         let body = self
@@ -614,50 +615,6 @@ pub(crate) fn signature_nonce_from(value: u128) -> String {
 
 fn aliyun_signature_nonce() -> String {
     signature_nonce_from(rand::random::<u128>())
-}
-
-#[derive(Debug, Deserialize)]
-struct AliyunResponse {
-    #[serde(rename = "RecordId", default)]
-    record_id: Option<String>,
-    /// The page body of a `DescribeDomainRecords` call; absent on every write.
-    #[serde(rename = "DomainRecords", default)]
-    domain_records: Option<AliyunRecordsPage>,
-}
-
-#[derive(Debug, Default, Deserialize)]
-struct AliyunRecordsPage {
-    #[serde(rename = "Record", default)]
-    records: Vec<AliyunRecord>,
-}
-
-#[derive(Debug, Deserialize)]
-struct AliyunRecord {
-    #[serde(rename = "RecordId", default)]
-    record_id: Option<String>,
-    #[serde(rename = "RR", default)]
-    rr: Option<String>,
-    #[serde(rename = "Type", default)]
-    record_type: Option<String>,
-    #[serde(rename = "Value", default)]
-    value: Option<String>,
-    #[serde(rename = "TTL", default)]
-    ttl: Option<i64>,
-    /// Present only on the record types that carry one (`MX`, `SRV`).
-    #[serde(rename = "Priority", default)]
-    priority: Option<i64>,
-    /// The resolution line the record answers on; Aliyun splits one owner into
-    /// per-line rows and names the default line `default`.
-    #[serde(rename = "Line", default)]
-    line: Option<String>,
-}
-
-#[derive(Debug, Deserialize)]
-struct AliyunErrorEnvelope {
-    #[serde(rename = "Code", default)]
-    code: String,
-    #[serde(rename = "Message", default)]
-    message: String,
 }
 
 #[cfg(test)]
