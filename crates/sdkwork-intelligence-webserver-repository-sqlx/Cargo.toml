@@ -18,6 +18,7 @@ sqlx.workspace = true
 
 sdkwork-database-config.workspace = true
 sdkwork-database-sqlx.workspace = true
+sdkwork-open-acme = { path = "../../../sdkwork-open-libs/crates/sdkwork-open-acme" }
 sdkwork-webserver-resolver-cache.workspace = true
 sdkwork-webserver-contract.workspace = true
 sdkwork-webserver-database-host.workspace = true

@@ -119,9 +119,9 @@ fn certificate_issuer_from_env(
     let directory_url =
         std::env::var("SDKWORK_WEBSERVER_ACME_DIRECTORY_URL").unwrap_or_else(|_| {
             if use_production {
-                "https://acme-v02.api.letsencrypt.org/directory".to_string()
+                sdkwork_open_acme::caa::LETS_ENCRYPT_PRODUCTION_DIRECTORY.to_string()
             } else {
-                "https://acme-staging-v02.api.letsencrypt.org/directory".to_string()
+                sdkwork_open_acme::caa::LETS_ENCRYPT_STAGING_DIRECTORY.to_string()
             }
         });
     let contact_email = match std::env::var("SDKWORK_WEBSERVER_ACME_CONTACT_EMAIL") {
