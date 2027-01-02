@@ -8,7 +8,12 @@
 
 use async_trait::async_trait;
 use http::Method;
-use serde::Deserialize;
+use sdkwork_open_dnspod::{
+    ACTION_DOMAIN_INFO, ACTION_RECORD_CREATE, ACTION_RECORD_LIST, ACTION_RECORD_MODIFY,
+    ACTION_RECORD_REMOVE, ACTION_RECORD_STATUS, DNSPOD_CHALLENGE_TTL_SECONDS as CHALLENGE_TTL_SECONDS,
+    DNSPOD_DEFAULT_LINE_ID, DNSPOD_DEFAULT_TTL, DNSPOD_RECORD_INVENTORY_LIMIT,
+    DNSPOD_RECORD_PAGE_ROWS, DnspodResponse, common_request_fields, endpoint, login_token,
+};
 
 use crate::dns::{
     absolute_record_name, normalize_dns_name, Dns01Presenter, Dns01RecordHandle,
@@ -18,37 +23,10 @@ use crate::dns::{
 use crate::dns_http::{form_request, DnsApiClient};
 use crate::{AcmeServiceError, AcmeServiceResult};
 
-pub const DNSPOD_DEFAULT_BASE_URL: &str = "https://dnsapi.cn";
+pub use sdkwork_open_dnspod::DNSPOD_DEFAULT_BASE_URL;
 
-/// TXT records for validation do not need a long TTL.
-const CHALLENGE_TTL_SECONDS: u32 = 600;
-
-/// DNSPod signals success with the string code `1`.
-const DNSPOD_SUCCESS_CODE: &str = "1";
-
-/// DNSPod line id `0` is the default line and avoids sending a non-ASCII
-/// `record_line` value through the form encoder.
-const DNSPOD_DEFAULT_LINE_ID: &str = "0";
-
-/// TTL a `Record.Create`/`Record.Modify` without an explicit one carries.
-/// DNSPod requires the field; 600 is the vendor console's own default.
-const DNSPOD_DEFAULT_TTL: &str = "600";
-
-/// The parameter DNSPod reads for the language of its own error messages.
-const DNSPOD_ERROR_LANGUAGE_PARAMETER: &str = "lang";
-
-/// The language those messages are asked for in. See `call`.
-const DNSPOD_ERROR_LANGUAGE: &str = "cn";
-
-/// Rows one `Record.List` page may carry. DNSPod's documented `length` ceiling
-/// is 3000; one page covers nearly every hosted zone, and the loop below keeps
-/// walking for the zones that do not fit.
-const DNSPOD_RECORD_PAGE_ROWS: usize = 3000;
-
-/// Completeness bound of one zone's record inventory: the same fail-loud rule
-/// the Aliyun inventory read applies, because a silently truncated snapshot
-/// would make the resolution page agree with a zone that does not exist.
-const DNSPOD_RECORD_INVENTORY_LIMIT: usize = 5_000;
+#[cfg(test)]
+use sdkwork_open_dnspod::{DNSPOD_ERROR_LANGUAGE, DNSPOD_ERROR_LANGUAGE_PARAMETER};
 
 /// DNSPod-backed DNS-01 presenter.
 pub struct DnspodDns01Presenter {
@@ -83,13 +61,9 @@ impl DnspodDns01Presenter {
         }
         Ok(Self {
             client,
-            login_token: format!("{login_id},{api_token}"),
+            login_token: login_token(login_id, api_token),
             base_url: base_url.into().trim_end_matches('/').to_string(),
         })
-    }
-
-    fn endpoint(&self, action: &str) -> String {
-        format!("{}/{action}", self.base_url)
     }
 
     async fn call(
@@ -98,22 +72,11 @@ impl DnspodDns01Presenter {
         mut fields: Vec<(&str, &str)>,
     ) -> AcmeServiceResult<DnspodResponse> {
         fields.push(("login_token", self.login_token.as_str()));
-        fields.push(("format", "json"));
-        // Ask for the vendor's own error text in the vendor's own language.
-        //
-        // DNSPod is a Chinese vendor and documents `cn` as the recommended value
-        // for its error language; `en` is machine-translated and produces
-        // sentences like "Domain record is not exists". Asking for English also
-        // contradicts this crate's stated expectation — `dns_http` asserts that
-        // "every Chinese vendor answers a bad credential in Chinese" and exists in
-        // part to keep those messages intact. The numeric `status.code` travels
-        // alongside either way, so nothing that is diagnostic depends on this.
-        fields.push((DNSPOD_ERROR_LANGUAGE_PARAMETER, DNSPOD_ERROR_LANGUAGE));
-        fields.push(("error_on_empty", "no"));
+        fields.extend(common_request_fields());
         let request = form_request(
             DnsProviderKind::Dnspod,
             Method::POST,
-            &self.endpoint(action),
+            &endpoint(&self.base_url, action),
             &fields,
         )?;
         let response = self.client.send(request).await?;
@@ -142,7 +105,7 @@ impl DnspodDns01Presenter {
     ) -> AcmeServiceResult<Option<String>> {
         let body = self
             .call(
-                "Record.List",
+                ACTION_RECORD_LIST,
                 vec![
                     ("domain", zone_apex),
                     ("sub_domain", relative),
@@ -180,7 +143,7 @@ impl DnspodDns01Presenter {
             let offset_value = offset.to_string();
             let body = self
                 .call(
-                    "Record.List",
+                    ACTION_RECORD_LIST,
                     vec![
                         ("domain", zone.as_str()),
                         ("length", length.as_str()),
@@ -302,7 +265,7 @@ impl Dns01Presenter for DnspodDns01Presenter {
     /// in [`DNSPOD_AUTHORITY_CODES`]. Every other refusal stays a provider fault
     /// and can never block an order.
     async fn verify_account(&self, zone_apex: &str) -> AcmeServiceResult<DnsAccountVerification> {
-        match self.call("Domain.Info", vec![("domain", zone_apex)]).await {
+        match self.call(ACTION_DOMAIN_INFO, vec![("domain", zone_apex)]).await {
             Ok(_) => Ok(DnsAccountVerification::Verified),
             Err(error) if dnspod_refusal_is_authority(&error.to_string()) => {
                 Err(AcmeServiceError::config(error.to_string()))
@@ -317,7 +280,7 @@ impl Dns01Presenter for DnspodDns01Presenter {
         let record_type = "TXT";
         let body = match self
             .call(
-                "Record.Create",
+                ACTION_RECORD_CREATE,
                 vec![
                     ("domain", request.zone_apex.as_str()),
                     ("sub_domain", relative.as_str()),
@@ -392,7 +355,7 @@ impl Dns01Presenter for DnspodDns01Presenter {
         // rather than treated as a failure.
         match self
             .call(
-                "Record.Remove",
+                ACTION_RECORD_REMOVE,
                 vec![
                     ("domain", handle.zone_apex.as_str()),
                     ("record_id", record_ref),
@@ -423,7 +386,7 @@ impl Dns01Presenter for DnspodDns01Presenter {
     ) -> AcmeServiceResult<DnsZoneRecord> {
         let zone = normalize_dns_name(zone_apex, "zone apex")?;
         let record_id = self
-            .record_write_call("Record.Create", &zone, None, change)
+            .record_write_call(ACTION_RECORD_CREATE, &zone, None, change)
             .await?;
         Ok(Self::change_to_record(&zone, change, &record_id))
     }
@@ -437,7 +400,7 @@ impl Dns01Presenter for DnspodDns01Presenter {
     ) -> AcmeServiceResult<DnsZoneRecord> {
         let zone = normalize_dns_name(zone_apex, "zone apex")?;
         let record_id = self
-            .record_write_call("Record.Modify", &zone, Some(record_ref), change)
+            .record_write_call(ACTION_RECORD_MODIFY, &zone, Some(record_ref), change)
             .await?;
         Ok(Self::change_to_record(&zone, change, &record_id))
     }
@@ -447,7 +410,7 @@ impl Dns01Presenter for DnspodDns01Presenter {
     async fn delete_record(&self, zone_apex: &str, record_ref: &str) -> AcmeServiceResult<()> {
         match self
             .call(
-                "Record.Remove",
+                ACTION_RECORD_REMOVE,
                 vec![("domain", zone_apex), ("record_id", record_ref)],
             )
             .await
@@ -469,7 +432,7 @@ impl Dns01Presenter for DnspodDns01Presenter {
         let status = if enabled { "enable" } else { "disable" };
         let body = self
             .call(
-                "Record.Status",
+                ACTION_RECORD_STATUS,
                 vec![
                     ("domain", zone_apex),
                     ("record_id", record_ref),
@@ -528,75 +491,6 @@ const DNSPOD_AUTHORITY_CODES: [&str; 1] = ["-1"];
 fn dnspod_refusal_is_authority(message: &str) -> bool {
     crate::dns_http::refusal_is_auth_status(message)
         || crate::dns_http::refusal_carries_code(message, &DNSPOD_AUTHORITY_CODES)
-}
-
-#[derive(Debug, Deserialize)]
-struct DnspodResponse {
-    status: DnspodStatus,
-    #[serde(default)]
-    record: Option<DnspodRecord>,
-    /// The list body of a `Record.List` call; absent on every write.
-    #[serde(default)]
-    records: Vec<DnspodListRecord>,
-}
-
-impl DnspodResponse {
-    fn is_success(&self) -> bool {
-        self.status.code == DNSPOD_SUCCESS_CODE
-    }
-}
-
-#[derive(Debug, Deserialize)]
-struct DnspodStatus {
-    code: String,
-    #[serde(default)]
-    message: String,
-}
-
-#[derive(Debug, Deserialize)]
-struct DnspodRecord {
-    id: String,
-}
-
-/// DNSPod answers numbers as JSON strings (`"ttl": "600"`), so the inventory
-/// parse accepts either spelling: a hard `i64` binding would fail the whole
-/// snapshot on the vendor's own documented shape.
-#[derive(Debug, Deserialize)]
-#[serde(untagged)]
-enum DnspodNumber {
-    Number(i64),
-    Text(String),
-}
-
-impl DnspodNumber {
-    fn value(&self) -> Option<i64> {
-        match self {
-            Self::Number(value) => Some(*value),
-            Self::Text(text) => text.trim().parse().ok(),
-        }
-    }
-}
-
-/// One row of a `Record.List` page. DNSPod names the owner `name` and keeps it
-/// sub-domain relative to the queried zone; `mx` carries the priority of the
-/// record types that have one, and `line` names the resolution line the row
-/// answers on (the default line is spelled in Chinese).
-#[derive(Debug, Deserialize)]
-struct DnspodListRecord {
-    #[serde(default)]
-    id: Option<String>,
-    #[serde(default)]
-    name: Option<String>,
-    #[serde(default)]
-    value: Option<String>,
-    #[serde(rename = "type", default)]
-    record_type: Option<String>,
-    #[serde(default)]
-    ttl: Option<DnspodNumber>,
-    #[serde(default)]
-    mx: Option<DnspodNumber>,
-    #[serde(default)]
-    line: Option<String>,
 }
 
 #[cfg(test)]

@@ -10,6 +10,7 @@ name = "sdkwork_webserver_acme_service"
 [dependencies]
 sdkwork-open-aliyun = { path = "../../../sdkwork-open-libs/crates/sdkwork-open-aliyun" }
 sdkwork-open-cloudflare = { path = "../../../sdkwork-open-libs/crates/sdkwork-open-cloudflare" }
+sdkwork-open-dnspod = { path = "../../../sdkwork-open-libs/crates/sdkwork-open-dnspod" }
 anyhow.workspace = true
 base64.workspace = true
 async-trait.workspace = true

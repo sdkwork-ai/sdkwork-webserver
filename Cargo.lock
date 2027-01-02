@@ -6240,6 +6240,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "sdkwork-open-dnspod"
+version = "0.4.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "sdkwork-open-github"
 version = "0.4.0"
 dependencies = [
@@ -7134,6 +7142,7 @@ dependencies = [
  "sdkwork-deploy-core",
  "sdkwork-open-aliyun",
  "sdkwork-open-cloudflare",
+ "sdkwork-open-dnspod",
  "sdkwork-utils-rust",
  "serde",
  "serde_json",
