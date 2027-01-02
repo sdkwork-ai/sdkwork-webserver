@@ -23,13 +23,11 @@ hyper.workspace = true
 hyper-rustls.workspace = true
 hyper-util.workspace = true
 chrono.workspace = true
-hmac.workspace = true
 percent-encoding.workspace = true
 rcgen.workspace = true
 rustls-pki-types.workspace = true
 rustls.workspace = true
 rand.workspace = true
-sha1.workspace = true
 sdkwork_deploy_core = { workspace = true }
 sdkwork-utils-rust.workspace = true
 serde.workspace = true
