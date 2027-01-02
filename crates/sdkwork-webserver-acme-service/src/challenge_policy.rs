@@ -27,63 +27,17 @@
 //! availability inputs impossible to forget.
 
 use crate::{AcmeServiceError, AcmeServiceResult};
+use sdkwork_open_acme::challenge::ChallengeMethodError;
 
-/// Operator-declared challenge method (`webserver_tls_policy.challenge_method`).
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub enum DeclaredChallengeMethod {
-    /// Derive from the identifiers: HTTP-01 for exact names, DNS-01 for wildcards.
-    #[default]
-    Auto,
-    /// Force HTTP-01. Wildcards are rejected: the CA cannot validate them this way.
-    Http01,
-    /// Force DNS-01. Requires a DNS account covering every identifier.
-    Dns01,
-}
+pub(crate) use sdkwork_open_acme::challenge::is_wildcard_identifier;
+pub use sdkwork_open_acme::challenge::{
+    contains_wildcard_identifier, DeclaredChallengeMethod, ResolvedChallenge,
+    CHALLENGE_METHOD_AUTO, CHALLENGE_METHOD_DNS_01, CHALLENGE_METHOD_HTTP_01,
+};
 
-/// The wire/DDL spelling of [`DeclaredChallengeMethod::Auto`].
-pub const CHALLENGE_METHOD_AUTO: &str = "AUTO";
-/// The wire/DDL spelling of [`DeclaredChallengeMethod::Http01`].
-pub const CHALLENGE_METHOD_HTTP_01: &str = "HTTP_01";
-/// The wire/DDL spelling of [`DeclaredChallengeMethod::Dns01`].
-pub const CHALLENGE_METHOD_DNS_01: &str = "DNS_01";
-
-impl DeclaredChallengeMethod {
-    /// Parses the control-plane vocabulary. Case-insensitive and surrounding
-    /// whitespace is ignored so a TOML/env value never fails on cosmetics.
-    pub fn parse(raw: &str) -> AcmeServiceResult<Self> {
-        match raw.trim().to_ascii_uppercase().as_str() {
-            CHALLENGE_METHOD_AUTO => Ok(Self::Auto),
-            CHALLENGE_METHOD_HTTP_01 => Ok(Self::Http01),
-            CHALLENGE_METHOD_DNS_01 => Ok(Self::Dns01),
-            other => Err(AcmeServiceError::config(format!(
-                "invalid ACME challenge method `{other}`; expected {CHALLENGE_METHOD_AUTO}, \
-                 {CHALLENGE_METHOD_HTTP_01}, or {CHALLENGE_METHOD_DNS_01}"
-            ))),
-        }
-    }
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Auto => CHALLENGE_METHOD_AUTO,
-            Self::Http01 => CHALLENGE_METHOD_HTTP_01,
-            Self::Dns01 => CHALLENGE_METHOD_DNS_01,
-        }
-    }
-}
-
-/// The challenge the issuer will actually use for one order.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ResolvedChallenge {
-    Http01,
-    Dns01,
-}
-
-impl ResolvedChallenge {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Http01 => "HTTP_01",
-            Self::Dns01 => "DNS_01",
-        }
+impl From<ChallengeMethodError> for AcmeServiceError {
+    fn from(error: ChallengeMethodError) -> Self {
+        AcmeServiceError::config(error.to_string())
     }
 }
 
@@ -94,27 +48,6 @@ pub struct ChallengeAvailability {
     pub http01_webroot_configured: bool,
     /// Cloud DNS accounts cover **every** identifier of this order.
     pub dns01_accounts_cover_all: bool,
-}
-
-/// True when any identifier is a wildcard (`*.` in the leading label).
-///
-/// The one implementation of this predicate in the crate: the ACME order path
-/// and the policy path must agree, or a wildcard order would be routed to
-/// HTTP-01 and rejected by the CA instead of by the policy. Tolerant of a
-/// leading dot and of ASCII case, and deliberately refuses to see a mid-name
-/// `*` as a wildcard: `a.*.example.com` is not a name any CA will issue.
-pub(crate) fn is_wildcard_identifier(hostname: &str) -> bool {
-    hostname
-        .trim()
-        .trim_start_matches('.')
-        .to_ascii_lowercase()
-        .starts_with("*.")
-}
-
-pub fn contains_wildcard_identifier(hostnames: &[String]) -> bool {
-    hostnames
-        .iter()
-        .any(|hostname| is_wildcard_identifier(hostname))
 }
 
 /// Resolves the challenge for one order.
