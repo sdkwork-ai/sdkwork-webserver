@@ -13,20 +13,11 @@ use std::fmt;
 use std::sync::Mutex;
 
 use async_trait::async_trait;
-use base64::Engine as _;
 
 use crate::{AcmeServiceError, AcmeServiceResult};
 
 /// The reserved ACME DNS-01 record label.
-pub const ACME_CHALLENGE_LABEL: &str = "_acme-challenge";
-
-/// Maximum labels in a DNS name, matching the deployments contract limit.
-const MAX_HOSTNAME_BYTES: usize = 253;
-const MAX_LABEL_BYTES: usize = 63;
-
-/// Base64url (unpadded) encoding required by RFC 8555 §8.1 for TXT values.
-const DNS01_VALUE_ENGINE: base64::engine::general_purpose::GeneralPurpose =
-    base64::engine::general_purpose::URL_SAFE_NO_PAD;
+pub use sdkwork_open_acme::dns01::ACME_CHALLENGE_LABEL;
 
 /// Supported DNS provider families.
 ///
@@ -106,13 +97,12 @@ impl fmt::Display for DnsProviderKind {
 /// `_acme-challenge.example.com`; any other `*` position is rejected because
 /// ACME only ever authorizes a single leading label.
 pub fn dns01_record_name(hostname: &str) -> AcmeServiceResult<String> {
-    let base = normalized_identifier_base(hostname)?;
-    Ok(format!("{ACME_CHALLENGE_LABEL}.{base}"))
+    sdkwork_open_acme::dns01::dns01_record_name(hostname).map_err(AcmeServiceError::validation)
 }
 
 /// Base64url-encodes a key-authorization digest into a TXT record value.
 pub fn dns01_txt_value(key_authorization_digest: &[u8]) -> String {
-    DNS01_VALUE_ENGINE.encode(key_authorization_digest)
+    sdkwork_open_acme::dns01::dns01_txt_value(key_authorization_digest)
 }
 
 /// Returns the record owner relative to a hosted zone apex.
@@ -121,65 +111,13 @@ pub fn dns01_txt_value(key_authorization_digest: &[u8]) -> String {
 /// absolute record name is reduced against the zone the operator configured
 /// rather than against a guessed public suffix.
 pub fn dns_relative_record_name(record_name: &str, zone_apex: &str) -> AcmeServiceResult<String> {
-    let record = normalize_dns_name(record_name, "record name")?;
-    let zone = normalize_dns_name(zone_apex, "zone apex")?;
-    let relative = record
-        .strip_suffix(&zone)
-        .and_then(|prefix| prefix.strip_suffix('.'))
-        .filter(|prefix| !prefix.is_empty());
-    match relative {
-        Some(relative) => Ok(relative.to_string()),
-        None => Err(AcmeServiceError::validation(format!(
-            "record {record} is not inside zone {zone}"
-        ))),
-    }
+    sdkwork_open_acme::dns01::dns_relative_record_name(record_name, zone_apex)
+        .map_err(AcmeServiceError::validation)
 }
 
 /// Validates and canonicalizes a DNS name for use in a challenge record.
 pub fn normalize_dns_name(raw: &str, subject: &str) -> AcmeServiceResult<String> {
-    let trimmed = raw.trim().trim_end_matches('.');
-    if trimmed.is_empty() {
-        return Err(AcmeServiceError::validation(format!(
-            "{subject} must not be empty"
-        )));
-    }
-    let lowered = trimmed.to_ascii_lowercase();
-    if lowered.len() > MAX_HOSTNAME_BYTES {
-        return Err(AcmeServiceError::validation(format!(
-            "{subject} exceeds {MAX_HOSTNAME_BYTES} bytes"
-        )));
-    }
-    if lowered.contains('*') {
-        return Err(AcmeServiceError::validation(format!(
-            "{subject} must not contain a wildcard label"
-        )));
-    }
-    for label in lowered.split('.') {
-        if label.is_empty() {
-            return Err(AcmeServiceError::validation(format!(
-                "{subject} contains an empty label"
-            )));
-        }
-        if label.len() > MAX_LABEL_BYTES {
-            return Err(AcmeServiceError::validation(format!(
-                "{subject} contains a label longer than {MAX_LABEL_BYTES} bytes"
-            )));
-        }
-        if !label
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
-        {
-            return Err(AcmeServiceError::validation(format!(
-                "{subject} contains a character outside the ASCII DNS alphabet"
-            )));
-        }
-    }
-    if !lowered.contains('.') {
-        return Err(AcmeServiceError::validation(format!(
-            "{subject} must be a fully qualified domain name"
-        )));
-    }
-    Ok(lowered)
+    sdkwork_open_acme::dns01::normalize_dns_name(raw, subject).map_err(AcmeServiceError::validation)
 }
 
 /// One TXT value that must exist at `record_name` for a single authorization.
@@ -787,15 +725,8 @@ impl Dns01Presenter for InMemoryDns01Presenter {
 }
 
 pub(crate) fn normalized_identifier_base(hostname: &str) -> AcmeServiceResult<String> {
-    let trimmed = hostname.trim().trim_end_matches('.');
-    let lowered = trimmed.to_ascii_lowercase();
-    let base = lowered.strip_prefix("*.").unwrap_or(&lowered);
-    if base.contains('*') {
-        return Err(AcmeServiceError::validation(
-            "only a single leading wildcard label is authorized",
-        ));
-    }
-    normalize_dns_name(base, "DNS-01 identifier")
+    sdkwork_open_acme::dns01::normalized_identifier_base(hostname)
+        .map_err(AcmeServiceError::validation)
 }
 
 #[cfg(test)]
