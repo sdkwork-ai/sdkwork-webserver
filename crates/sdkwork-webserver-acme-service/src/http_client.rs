@@ -15,8 +15,10 @@ use hyper_rustls::HttpsConnectorBuilder;
 use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::client::legacy::Client;
 use hyper_util::rt::TokioExecutor;
-use instant_acme::{BodyWrapper, BytesBody, BytesResponse, Error as InstantAcmeError, HttpClient};
 use rustls_pki_types::CertificateDer;
+use sdkwork_open_acme::instant_acme::{
+    BodyWrapper, BytesBody, BytesResponse, Error as InstantAcmeError, HttpClient,
+};
 
 use crate::{AcmeServiceError, AcmeServiceResult};
 

@@ -1,6 +1,6 @@
 // Certificate revocation against the ACME CA.
 
-use instant_acme::{RevocationReason, RevocationRequest};
+use sdkwork_open_acme::instant_acme::{RevocationReason, RevocationRequest};
 use x509_parser::pem::parse_x509_pem;
 
 use crate::{AcmeServiceError, AcmeServiceResult, CertificateIssuer};
@@ -104,12 +104,14 @@ impl CertificateIssuer {
                     "no ACME account exists for the configured CA; cannot revoke",
                 )
             })?;
-        let account = instant_acme::Account::builder_with_http(self.client_factory.build()?)
-            .from_credentials(credentials)
-            .await
-            .map_err(|error| {
-                AcmeServiceError::provider(format!("restore ACME account for revocation: {error}"))
-            })?;
+        let account = sdkwork_open_acme::instant_acme::Account::builder_with_http(
+            self.client_factory.build()?,
+        )
+        .from_credentials(credentials)
+        .await
+        .map_err(|error| {
+            AcmeServiceError::provider(format!("restore ACME account for revocation: {error}"))
+        })?;
         let certificate_der = rustls_pki_types::CertificateDer::from(pem.contents);
         account
             .revoke(&RevocationRequest {

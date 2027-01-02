@@ -2,11 +2,11 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use instant_acme::{
+use rcgen::{CertificateParams, DistinguishedName};
+use sdkwork_open_acme::instant_acme::{
     Account, AuthorizationStatus, ChallengeType, Identifier, NewAccount, NewOrder, Order,
     OrderStatus, RetryPolicy,
 };
-use rcgen::{CertificateParams, DistinguishedName};
 use sdkwork_utils_rust::crypto::sha256_hash;
 
 use crate::account_store::AcmeAccountStore;
@@ -51,7 +51,7 @@ fn fallback_accounts() -> &'static std::sync::Mutex<std::collections::HashMap<St
 
 fn cache_fallback_account_credentials(
     directory_url: &str,
-    credentials: &instant_acme::AccountCredentials,
+    credentials: &sdkwork_open_acme::instant_acme::AccountCredentials,
 ) {
     match serde_json::to_string(credentials) {
         Ok(json) => {
@@ -66,7 +66,9 @@ fn cache_fallback_account_credentials(
     }
 }
 
-fn fallback_account_credentials(directory_url: &str) -> Option<instant_acme::AccountCredentials> {
+fn fallback_account_credentials(
+    directory_url: &str,
+) -> Option<sdkwork_open_acme::instant_acme::AccountCredentials> {
     let json = fallback_accounts()
         .lock()
         .expect("ACME fallback account map lock is never poisoned across awaits")
@@ -80,7 +82,7 @@ fn fallback_account_credentials(directory_url: &str) -> Option<instant_acme::Acc
 async fn best_effort_save_account(
     account_store: &dyn AcmeAccountStore,
     directory_url: &str,
-    credentials: &instant_acme::AccountCredentials,
+    credentials: &sdkwork_open_acme::instant_acme::AccountCredentials,
 ) -> AcmeServiceResult<()> {
     let mut last_error = None;
     for attempt in 0..3_u32 {
@@ -205,8 +207,7 @@ async fn issue_lets_encrypt_inner(
         return Err(error);
     }
 
-    let account =
-        ensure_account(config, account_store, client_factory, true).await?;
+    let account = ensure_account(config, account_store, client_factory, true).await?;
 
     let identifiers = hostnames
         .iter()
@@ -475,7 +476,7 @@ async fn authorization_failure_diagnostics(order: &mut Order) -> String {
 /// halves and appending subproblems. `instant-acme`'s own `Display` prefixes
 /// every document with "API error", which is noise next to the identifier it
 /// explains.
-fn format_acme_problem(problem: &instant_acme::Problem) -> String {
+fn format_acme_problem(problem: &sdkwork_open_acme::instant_acme::Problem) -> String {
     let mut text = problem.detail.clone().unwrap_or_default();
     if let Some(problem_type) = &problem.r#type {
         if !text.is_empty() {
@@ -634,7 +635,7 @@ pub struct AcmePresentation {
 #[derive(Clone, Debug)]
 pub struct AcmePreparedOrder {
     /// The CA's order URL. This is the only thing needed to resume the order:
-    /// `instant_acme::Account::order(url)` re-fetches its state, so no order
+    /// `sdkwork_open_acme::instant_acme::Account::order(url)` re-fetches its state, so no order
     /// object has to be serialized.
     pub order_url: String,
     /// Directory the order was created against, so a resume can refuse to
@@ -748,7 +749,13 @@ pub(crate) async fn prepare_lets_encrypt(
 ) -> AcmeServiceResult<AcmePreparedOrder> {
     match tokio::time::timeout(
         operation_timeout,
-        prepare_lets_encrypt_inner(config, challenge_store, account_store, client_factory, params),
+        prepare_lets_encrypt_inner(
+            config,
+            challenge_store,
+            account_store,
+            client_factory,
+            params,
+        ),
     )
     .await
     {
@@ -990,8 +997,15 @@ async fn complete_lets_encrypt_inner(
             )));
         }
         let hostnames = order_identifier_names(&mut order).await?;
-        finalize_order_into_material(&mut order, &policy, &hostnames, cert_root, cert_name, key_algorithm)
-            .await
+        finalize_order_into_material(
+            &mut order,
+            &policy,
+            &hostnames,
+            cert_root,
+            cert_name,
+            key_algorithm,
+        )
+        .await
     }
     .await;
 
@@ -1071,7 +1085,9 @@ fn validate_prepared_request(
             "certificate identifiers must contain at least one hostname",
         ));
     }
-    if hostnames.iter().any(|hostname| is_wildcard_identifier(hostname))
+    if hostnames
+        .iter()
+        .any(|hostname| is_wildcard_identifier(hostname))
         && matches!(mode, AcmeChallengeMode::Http01)
     {
         return Err(AcmeServiceError::validation(
@@ -1294,7 +1310,7 @@ mod tests {
 
     #[test]
     fn problem_formatting_names_detail_and_type_without_the_api_error_prefix() {
-        use instant_acme::{Problem, Subproblem};
+        use sdkwork_open_acme::instant_acme::{Problem, Subproblem};
         let problem = Problem {
             r#type: Some("urn:ietf:params:acme:error:dns".to_owned()),
             detail: Some("DNS problem: NXDOMAIN looking up TXT".to_owned()),

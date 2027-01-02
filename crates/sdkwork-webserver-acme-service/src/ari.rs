@@ -5,7 +5,7 @@
 // prefers the CA window over the fixed `renew_before_days` fallback.
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
-use instant_acme::{CertificateIdentifier, Error as InstantAcmeError};
+use sdkwork_open_acme::instant_acme::{CertificateIdentifier, Error as InstantAcmeError};
 use x509_parser::extensions::ParsedExtension;
 use x509_parser::pem::parse_x509_pem;
 
@@ -80,12 +80,14 @@ impl CertificateIssuer {
                     "no ACME account exists for the configured CA; cannot query renewal information",
                 )
             })?;
-        let account = instant_acme::Account::builder_with_http(self.client_factory.build()?)
-            .from_credentials(credentials)
-            .await
-            .map_err(|error| {
-                AcmeServiceError::provider(format!("restore ACME account for ARI lookup: {error}"))
-            })?;
+        let account = sdkwork_open_acme::instant_acme::Account::builder_with_http(
+            self.client_factory.build()?,
+        )
+        .from_credentials(credentials)
+        .await
+        .map_err(|error| {
+            AcmeServiceError::provider(format!("restore ACME account for ARI lookup: {error}"))
+        })?;
         let certificate_id = CertificateIdentifier {
             authority_key_identifier: std::borrow::Cow::Owned(
                 URL_SAFE_NO_PAD.encode(authority_key_identifier.0),

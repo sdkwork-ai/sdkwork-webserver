@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
-use instant_acme::AccountCredentials;
+use sdkwork_open_acme::instant_acme::AccountCredentials;
 use sdkwork_utils_rust::{
     aes_gcm_decrypt, aes_gcm_encrypt, crypto::sha256_hash, derive_aes_256_key,
 };

@@ -27,7 +27,6 @@ pub use account_store::{AcmeAccountStore, EncryptedFileAcmeAccountStore, MemoryA
 
 // The account-store trait's own signature is written in terms of this type, so a
 // consumer implementing the trait must be able to name it.
-pub use instant_acme::AccountCredentials;
 pub use ari::AriRenewalWindow;
 pub use caa::{acme_directory_profile, AcmeDirectoryProfile};
 pub use challenge_policy::{
@@ -66,6 +65,7 @@ pub use issue::{AcmeDns01Context, CertificateIssuer, ChallengePlan, IssuerDns01C
 pub use lets_encrypt::{AcmePreparedOrder, AcmePresentation};
 pub use model::IssuedCertificateMaterial;
 pub use revoke::CertificateRevocationReason;
+pub use sdkwork_open_acme::instant_acme::AccountCredentials;
 
 /// Certificate identifier ceiling, shared by the engine and its callers.
 pub use issue::MAX_CERTIFICATE_IDENTIFIERS;

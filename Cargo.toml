@@ -133,7 +133,6 @@ sha2 = "0.11"
 hmac = "0.13"
 sync_wrapper = "1"
 aes-gcm = "0.10"
-instant-acme = { version = "0.8", features = ["rcgen", "time"] }
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "aws_lc_rs"] }
 x509-parser = "0.18"
 time = { version = "0.3", features = ["formatting", "parsing"] }
